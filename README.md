@@ -24,9 +24,12 @@ Scoring: finishing place (12, 9, 7, 5...), +5 for each Jeep wreck, +2 for any ot
 ## Online
 
 Create a room and send the link. Browsers connect directly to the host over WebRTC; the free public PeerJS server is
-only used to introduce them. If the host leaves, the room closes. Very strict networks (some offices, schools and mobile
-carriers) block direct connections; for those, set a TURN server before the game loads:
-`window.DEKUJUU_ICE = [{ urls: 'turn:...', username: '...', credential: '...' }]`.
+only used to introduce them. If the host leaves, the room closes.
+
+Some routers, offices and mobile carriers block direct connections. The game then goes through a relay (TURN) set in
+`RELAY` in `src/config.js`: a free Metered account with a monthly traffic limit. Its login is public, because a static
+page cannot hide it; if others use up the allowance, create a new credential in the Metered dashboard and replace it
+there. To add your own server, set `window.DEKUJUU_ICE` (one `RTCIceServer` or an array) before the game loads.
 
 ## Development
 

@@ -34,3 +34,11 @@ export const ITEMS = {
   shield:  { name: 'Chrome Shell',  blurb: 'Blocks one hit' },
   horn:    { name: 'Mega Horn',     blurb: 'Shoves everyone near you. Try it by the cliff' },
 };
+
+// Relay (TURN) for players whose routers block direct connections. Visible to everyone by design: the page has no
+// server to hide it on. If the free allowance gets used up by strangers, make a new credential in the Metered dashboard.
+export const RELAY = {
+  urls: ['turn:standard.relay.metered.ca:80', 'turn:standard.relay.metered.ca:80?transport=tcp', 'turns:standard.relay.metered.ca:443?transport=tcp'],
+  username: "6a2a2cd89fb8b62c13e3b4fd",
+  credential: "I2KUB2fDGLMLznhy",
+};

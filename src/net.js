@@ -9,7 +9,7 @@
 //             buffered(lossy) -> bytes, close(), onData(string|ArrayBuffer), onClose() }.
 //
 // Everything a remote sends is untrusted: sizes, rates and shapes are checked and the host stamps the sender.
-import { VERSION, MAX_HUMANS, PAINTS } from './config.js';
+import { VERSION, MAX_HUMANS, PAINTS, RELAY } from './config.js';
 
 export const ID_PREFIX = 'dekujuu-drift-v1-';
 export const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ2346789';   // no I L O 0 1 5
@@ -449,11 +449,11 @@ export class Net {
 // PeerJS 1.5.5 maps `reliable:false` to { ordered:false } only, which still retransmits. So there is one PeerJS
 // connection (raw, ordered) and we add a second, truly lossy channel to its RTCPeerConnection. It is `negotiated`
 // (both ends create id 21), which needs no extra signalling and no second ICE run.
-// STUN only: PeerJS's own bundled TURN hosts no longer resolve, so two strict (symmetric) NATs need DEKUJUU_ICE.
+// STUN finds a direct route; RELAY carries the game when strict routers leave none (PeerJS's own TURN hosts are gone).
 function iceServers() {
   const extra = globalThis.DEKUJUU_ICE;                     // one RTCIceServer or an array of them (your own TURN)
   return [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' },
-    ...(extra ? [].concat(extra) : [])];
+    RELAY, ...(extra ? [].concat(extra) : [])];
 }
 
 class PeerLink {
