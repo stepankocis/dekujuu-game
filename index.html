@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dekujuu Drift</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="description" content="He took your brakes. Take him off the cliff. A kart racer for your browser: race the Jeep solo or with up to five friends, no install.">
+<meta name="theme-color" content="#15103d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dekujuu Drift">
+<meta property="og:description" content="He took your brakes. Take him off the cliff. Race the Jeep solo or with friends, straight in the browser.">
+<meta property="og:image" content="./assets/og.webp">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dekujuu Drift">
+<link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="The race"></canvas>
+<div id="ui"></div>
+
+<div id="boot" role="status">
+  <img src="./assets/logo.svg" alt="Dekujuu Drift" width="1000" height="470">
+  <p id="boot-msg">Warming up the engine</p>
+</div>
+<noscript><style>#boot-msg{display:none}</style><p class="boot-note">Dekujuu Drift runs on JavaScript. Turn it on for this page, then reload.</p></noscript>
+
+<script>
+// Runs before the modules, in plain script, so a failure is always visible.
+(function () {
+  var failed = false;
+  window.bootFail = function (title, detail) {
+    var boot = document.getElementById('boot'); if (!boot || failed) return;
+    failed = true; boot.className = 'failed'; boot.setAttribute('role', 'alert');
+    var p = document.getElementById('boot-msg'); p.textContent = title;
+    var d = document.createElement('p'); d.className = 'boot-note'; d.textContent = detail; boot.appendChild(d);
+    var b = document.createElement('button'); b.className = 'btn main'; b.type = 'button';
+    b.innerHTML = '<span>Reload</span>'; b.onclick = function () { location.reload(); }; boot.appendChild(b); b.focus();
+  };
+  var gl = null;
+  try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
+  if (!gl || !('noModule' in HTMLScriptElement.prototype) || !(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) {
+    window.bootFail('This browser cannot draw the race', 'The game needs WebGL 2. Update your browser, or turn on hardware acceleration in its settings, then reload.');
+  } else {
+    var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+  }
+  window.addEventListener('error', function (e) {
+    if (e.target && /peerjs/.test(e.target.src || '')) return;   // online play needs it, solo does not
+    if (e.target && e.target.tagName === 'SCRIPT' || e.message) window.bootFail('The game did not load', 'A file is missing or the connection dropped. Check your connection, then reload.');
+  }, true);
+  window.addEventListener('unhandledrejection', function () {
+    window.bootFail('The game did not load', 'Check your connection, then reload.');
+  });
+})();
+</script>
+<script src="./vendor/peerjs.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
