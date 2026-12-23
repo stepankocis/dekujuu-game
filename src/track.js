@@ -87,7 +87,7 @@ export function createTrack() {
   ];
   const boostPads = [ // 4 m wide, 6 m long, centred on s/lateral
     { s: zs('city', 0.52), lateral: 0 }, { s: zs('city', 0.95), lateral: -4 }, { s: zs('tunnel1', 0.35), lateral: 3 },
-    { s: zs('jungle', 0.46), lateral: -4 }, { s: zs('cliff', 0.30), lateral: -5 },
+    { s: zs('jungle', 0.46), lateral: -4 }, { s: zs('cliff', 0.30), lateral: 3 },
     { s: zs('cliff', 0.72), lateral: 4 }, { s: zs('tunnel2', 0.4), lateral: -3 },
   ];
   const itemBoxes = [];
