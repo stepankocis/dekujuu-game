@@ -7,10 +7,13 @@
 //   offroad   on the grass; rumble 0..1 on the cliff verge; slipT slipstream build-up 0..1
 //   trick     true while a ramp trick is pending
 //   topK      top speed factor (AI rubber banding); stallT wheelspin after a botched start
+//   behind    metres behind the leading player (rankKarts); help 0..1 the catch-up it earns a player (comeback.js)
+//   runawayT  seconds left of the No Brakes item: on rails, cannot be hit, spins whoever is in the way
 //   pitch     + = nose up, roll + = right side down (radians)
 import {
   GRAVITY, VALLEY_Y, RESPAWN_TIME, JEEP_ARMOR, DEFAULT_LAPS,
 } from './config.js';
+import { COMEBACK, RUNAWAY, helpAt, runawayTime } from './comeback.js';
 
 export const TUNE = {
   top: 36, accel: 16, approach: 2, reverse: 12, brake: 40,
@@ -80,8 +83,8 @@ export function createKart({ id, kind = 'hero', name = '', paint = 0, ai = false
     finished: false, finishTime: 0, rank: gridIndex + 1,
     wrecks: 0, jeepWrecks: 0, points: 0, pitch: 0, roll: 0, input: { ...NEUTRAL },
     lapsTotal: DEFAULT_LAPS, startTime: 0,
-    groundY: g.y, bumpT: 0, offroad: false, rumble: 0, slipT: 0, trick: false, topK: 1, stallT: 0,
-    _hopV: 0, _held: false, _armed: false, _padT: 0, _slipCd: 0, _pairs: {}, _exitS: p.s, _fallBy: null, _ramped: false,
+    groundY: g.y, bumpT: 0, offroad: false, rumble: 0, slipT: 0, trick: false, topK: 1, stallT: 0, behind: 0, help: 0, runawayT: 0,
+    _hopV: 0, _held: false, _armed: false, _padT: 0, _slipCd: 0, _pairs: {}, _exitS: p.s, _fallBy: null, _ramped: false, _ranT: 0,
   };
 }
 
@@ -103,19 +106,41 @@ export function startBoost(kart, heldSeconds) {
   return perfect ? 2 : 1;
 }
 
+/** No Brakes: lasts longer the further behind the kart is. */
+export function startRunaway(k) {
+  k.runawayT = k.boostT = runawayTime(k.behind); k.boostPow = 1.5; k._ranT = 0;
+  k.spinT = k.paintT = k.bumpT = k.stallT = 0; endDrift(k);
+}
+/** Steers down the middle of the road and ends by itself close to the front. */
+function runaway(k, dt, track) {
+  k._ranT += dt;
+  if (k.runawayT <= 0 || k.finished || (k._ranT > RUNAWAY.atLeast && k.behind < RUNAWAY.stopAt)) {
+    const v = Math.hypot(k.vx, k.vz), f = Math.min(1, RUNAWAY.exit / (v || 1));
+    k.vx *= f; k.vz *= f; k.runawayT = 0; k.boostT = 0.4; k.boostPow = 1; k.invulnT = Math.max(k.invulnT, RUNAWAY.ghost);
+    return;
+  }
+  const v = Math.min(RUNAWAY.speed, Math.max(0, k.vx * Math.sin(k.yaw) + k.vz * Math.cos(k.yaw)) + RUNAWAY.accel * dt);
+  const g = track.place(k.s + 10 + v * 0.3, clamp(k.lateral * 0.6, -3, 3), P);
+  const turn = clamp(wrapAngle(Math.atan2(g.x - k.x, g.z - k.z) - k.yaw), -5 * dt, 5 * dt);
+  k.yaw = wrapAngle(k.yaw + turn); k.steer = clamp(-turn / dt * 0.6, -1, 1);
+  k.vx = Math.sin(k.yaw) * v; k.vz = Math.cos(k.yaw) * v;
+}
+
 function endDrift(k) { k.drift = 0; k.driftCharge = 0; k.driftLevel = 0; k._armed = false; }
 
 // ------------------------------------------------------------------ integration
 const P = {};
 
 export function stepKart(k, input, dt, track, now, ev) {
-  input = input || NEUTRAL;
+  const running = k.runawayT > 0;
+  input = running ? NEUTRAL : input || NEUTRAL;
   k.input = input;
   k.prevS = k.s;
   const dec = (f) => { if (k[f] > 0) k[f] = Math.max(0, k[f] - dt); };
-  dec('boostT'); dec('spinT'); dec('paintT'); dec('shieldT'); dec('invulnT'); dec('bumpT'); dec('stallT'); dec('_padT'); dec('_slipCd');
+  dec('boostT'); dec('spinT'); dec('paintT'); dec('shieldT'); dec('invulnT'); dec('bumpT'); dec('stallT'); dec('_padT'); dec('_slipCd'); dec('runawayT');
+  k.help += ((k.ai || k.finished ? 0 : helpAt(k.behind)) - k.help) * Math.min(1, COMEBACK.ease * dt);
 
-  if (k.wreckT > 0) { k.wreckT -= dt; if (k.wreckT <= 0) respawn(k, track, ev); return; }
+  if (k.wreckT > 0) { k.wreckT -= dt * (1 + COMEBACK.respawn * k.help); if (k.wreckT <= 0) respawn(k, track, ev); return; }
   if (k.falling) { stepFall(k, dt, now, ev); return; }
 
   // ---- controls
@@ -173,7 +198,7 @@ export function stepKart(k, input, dt, track, now, ev) {
     // give most of the scrubbed speed back so that cornering does not feel like braking
     if (!spinning && !bumped && vf > 5) vf = Math.sqrt(vf * vf + (k.drift ? 0.93 : 0.6) * (l0 * l0 - vl * vl));
 
-    let top = T.top * (k.topK || 1);
+    let top = T.top * (k.topK || 1) * (1 + COMEBACK.speed * k.help);
     const boost = boosting && !spinning;
     if (boost) top *= 1 + T.boostMul * clamp(k.boostPow || 1, 0.3, 1.5);
     else if (k.offroad) top *= T.offroad;
@@ -186,7 +211,7 @@ export function stepKart(k, input, dt, track, now, ev) {
     } else if (throttle > 0.05) {
       const goal = top * throttle;
       if (vf < 0) vf += T.brake * throttle * dt;
-      else if (vf < goal) vf += Math.min(T.accel * throttle * (k.stallT > 0 ? 0.25 : 1), T.approach * (goal - vf)) * dt;
+      else if (vf < goal) vf += Math.min(T.accel * (1 + COMEBACK.accel * k.help) * throttle * (k.stallT > 0 ? 0.25 : 1), T.approach * (goal - vf)) * dt;
       else vf -= (vf - goal) * (k.offroad ? 2.6 : 1.1) * dt;
     } else {
       const d = (1.5 + 0.3 * Math.abs(vf) + (k.offroad ? 8 : 0)) * dt;
@@ -194,6 +219,7 @@ export function stepKart(k, input, dt, track, now, ev) {
     }
   }
   k.vx = sx * vf - cz * vl; k.vz = cz * vf + sx * vl;
+  if (running) runaway(k, dt, track);
 
   // ---- move
   k.x += k.vx * dt; k.z += k.vz * dt;
@@ -204,7 +230,7 @@ export function stepKart(k, input, dt, track, now, ev) {
   k.rumble = 0;
   if (e.type === 'cliff') {
     const left = e.at - Math.abs(p.lateral);
-    if (left < 0) { collectS(k, track, p.s); k.lateral = p.lateral; startFall(k, p, side, now, ev); return; }
+    if (left < 0 && !running) { collectS(k, track, p.s); k.lateral = p.lateral; startFall(k, p, side, now, ev); return; }
     if (left < T.magnetZone) {
       const f = 1 - left / T.magnetZone;
       k.rumble = f;
@@ -329,7 +355,7 @@ export function wreck(k, cause, now, ev) {
   if (!k.falling) k._exitS = k.s;
   k.falling = false; k.wreckT = RESPAWN_TIME;
   k.vx = k.vy = k.vz = k.speed = 0; k.hopY = 0; k.trick = false;
-  k.boostT = k.spinT = k.paintT = k.shieldT = k.bumpT = 0;
+  k.boostT = k.spinT = k.paintT = k.shieldT = k.bumpT = k.runawayT = 0;
   endDrift(k);
   ev.push({ t: 'wreck', id: k.id, by, cause, x: k.x, y: k.y, z: k.z });
 }
@@ -358,7 +384,7 @@ function blame(k, by, now) { if (by != null && by !== k.id) { k.lastHitBy = by; 
 
 /** A shove resolved elsewhere (another client's `bump` event). ix, iz are the final velocity change in m/s. */
 export function applyBump(k, bump, now, ev) {
-  if (!solid(k)) return false;
+  if (!solid(k) || k.runawayT > 0) return false;
   let ix = num(bump.ix), iz = num(bump.iz);
   const l = Math.hypot(ix, iz);
   if (l > 25) { ix *= 25 / l; iz *= 25 / l; }
@@ -374,14 +400,14 @@ export function applyBump(k, bump, now, ev) {
 }
 
 /** Item hit. ix, iz = velocity change in m/s for a mass 1 kart. False if absorbed. */
-export function applyHit(k, { kind, by = null, ix = 0, iz = 0, dmg = 0 }, now, ev) {
-  if (!solid(k)) return false;
+export function applyHit(k, { kind, by = null, ix = 0, iz = 0, dmg = 0, spin = T.spin }, now, ev) {
+  if (!solid(k) || k.runawayT > 0) return false;
   if (k.shieldT > 0) { k.shieldT = 0; ev.push({ t: 'blocked', id: k.id }); return false; }
   if (k.spinT > 0 && (kind === 'spin' || kind === 'blast')) return false;      // no stun-locking
   blame(k, by, now);
   const m = mass(k);
   if (kind === 'spin' || kind === 'blast') {
-    k.spinT = T.spin; k.boostT = 0; endDrift(k);
+    k.spinT = spin; k.boostT = 0; endDrift(k);
     const keep = kind === 'blast' ? 0.45 : 0.65;
     k.vx *= keep; k.vz *= keep; k.speed *= keep;
     if (kind === 'blast') { k.vy = 10; k.y += 0.05; k.grounded = false; k.airTime = 0; k._ramped = false; k.trick = false; }
@@ -438,6 +464,12 @@ function contact(a, b, dx, dz, now, ev) {
   const nn = Math.hypot(nl, nf) || 1; nl /= nn; nf /= nn;
   const nx = rx * nl + fx * nf, nz = rz * nl + fz * nf;         // from a to b
 
+  // No Brakes: the runner does not notice, whoever is in the way spins. Each client decides that for its own karts.
+  if (a.runawayT > 0 || b.runawayT > 0) {
+    if (!(a.runawayT > 0 && b.runawayT > 0)) smash(...(a.runawayT > 0 ? [a, b, nx, nz] : [b, a, -nx, -nz]), now, ev);
+    return;
+  }
+
   // who is allowed to change?
   const remote = a.local ? (b.local ? null : b) : a, mine = remote === b ? a : b;
   if (remote && mine.ai) return;                                // the human's own client resolves it
@@ -476,6 +508,13 @@ function contact(a, b, dx, dz, now, ev) {
   else if (tell === b) ev.push({ t: 'bump', id: b.id, ix: nx * dvb, iz: nz * dvb, by: byB, dmg: dmgB });
 }
 
+function smash(runner, k, nx, nz, now, ev) {
+  if (!k.local || now - (k._pairs[runner.id] ?? -1e9) < 1) return;   // once per pass, so a shield really covers it
+  k._pairs[runner.id] = now;
+  ev.push({ t: 'crash', id: k.id, other: runner.id, v: 14, x: (k.x + runner.x) / 2, y: k.y + 0.5, z: (k.z + runner.z) / 2 });
+  applyHit(k, { kind: 'spin', by: runner.id, ix: nx * RUNAWAY.shove, iz: nz * RUNAWAY.shove, dmg: RUNAWAY.dmg }, now, ev);
+}
+
 // payback: a human hits the jeep harder than anybody else
 const shoveOf = (k, target) => (k.ai ? T.shove : target.kind === 'jeep' ? T.shoveJeep : T.shoveHuman) * (k.boostT > 0 ? 1.45 : 1);
 
@@ -489,6 +528,7 @@ export function rankKarts(karts) {
   const order = karts.slice().sort((a, b) => (a.finished !== b.finished ? (a.finished ? -1 : 1)
     : a.finished ? a.finishTime - b.finishTime || (a.id < b.id ? -1 : 1)
       : b.progress - a.progress));
-  for (let i = 0; i < order.length; i++) order[i].rank = i + 1;
+  const front = order.find((k) => !k.finished), player = order.find((k) => !k.finished && !k.ai) || front;
+  for (let i = 0; i < order.length; i++) { const k = order[i]; k.rank = i + 1; k.behind = k.finished ? 0 : Math.max(0, player.progress - k.progress, front.progress - k.progress - COMEBACK.cpu); }
   return order;
 }

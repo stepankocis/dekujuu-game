@@ -16,6 +16,8 @@ const TIPS = [
   'Hold brake while using an item to throw it behind you.',
   'Every time you wreck the Jeep, his armour comes back. So can you.',
   'Drones hunt the kart in front of you. Being first has its downsides.',
+  'Far behind? A tailwind picks you up, and the boxes start to hold much better things.',
+  'Leading? Save a Chrome Shell for the Wheel Clamp.',
 ];
 const NAMES = ['Hairpin', 'Redline', 'Clutch', 'Slipstream', 'Turbo', 'Handbrake'];
 
@@ -421,13 +423,13 @@ export class UI {
     const E = this.E = {}; const e = (k, sel, ...a) => (E[k] = h(sel, ...a));
     this.hud = h('div.hud', { hidden: true },
       e('lines', 'div.h-lines', h('i')), e('splat', 'canvas.h-splat'), e('flash', 'div.h-flash'), e('tags', 'div.h-tags'),
-      h('div.h-pos', h('div.rank', e('rank', 'b', '1'), h('span', e('ord', 'i', 'st'), e('total', 'small', '/8'))), h('div.sub', e('lap', 'span.lap'), e('time', 'span.time')), h('div.sub', e('pts', 'span.pts'), e('ping', 'span.ping')), e('feed', 'div.h-feed')),
+      h('div.h-pos', h('div.rank', e('rank', 'b', '1'), h('span', e('ord', 'i', 'st'), e('total', 'small', '/8'))), h('div.sub', e('lap', 'span.lap'), e('time', 'span.time')), h('div.sub', e('pts', 'span.pts'), e('ping', 'span.ping')), h('div.sub.gap', e('gap', 'span'), e('wind', 'b')), e('feed', 'div.h-feed')),
       e('jeep', 'div.h-jeep', e('jface', 'span.jf', this._jf = this._face('jeep')), h('div', h('div.jt', h('b', 'Jeep'), e('jdist', 'span'), e('jwr', 'em')), h('div.jbar', e('jghost', 'u'), e('jarm', 'i')))),
       e('map', 'canvas.h-map', { 'aria-hidden': 'true' }),
       h('button.h-pause', { type: 'button', tabindex: -1, 'aria-label': 'Pause', html: glyph('pause'), onpointerdown: (ev) => ev.preventDefault(), onclick: (ev) => { ev.currentTarget.blur(); this.emit('pause'); } }),
       e('item', 'div.h-item', e('itemIn', 'span.in'), e('itemName', 'small')),
       h('div.h-speed', h('div.num', e('spd', 'b', '0'), h('span', 'km/h')), e('drift', 'div.dr', h('i', h('u')), h('i', h('u')), h('i', h('u')))),
-      e('cliff', 'div.h-cliff', { html: glyph('cliff') + '<b>Cliff edge</b>' }), e('wrong', 'div.h-wrong', { html: glyph('uturn') + '<b>Wrong way</b>' }),
+      e('cliff', 'div.h-cliff', { html: glyph('cliff') + '<b>Cliff edge</b>' }), e('wrong', 'div.h-wrong', { html: glyph('uturn') + '<b>Wrong way</b>' }), e('clamp', 'div.h-clamp', e('clampI', 'span'), e('clampT', 'b')),
       e('spect', 'div.h-spect'), e('cam', 'div.h-cam', { hidden: true }, e('camT', 'b')),
       e('banner', 'div.h-banner', { 'aria-live': 'polite' }), e('count', 'div.h-count'),
       h('div.h-rotate', h('p', 'Turn your phone sideways for the full road.')));
@@ -448,6 +450,8 @@ export class UI {
     this._txt('time', E.time, tenths(Math.max(0, s.time || 0)));
     set('pts', s.points | 0, (v, old) => { E.pts.textContent = v + (v === 1 ? ' point' : ' points'); E.pts.hidden = !v; if (old != null) this._pop(E.pts); });
     set('ping', s.ping == null ? '' : Math.round(s.ping / 10) * 10, (v) => { E.ping.textContent = v === '' ? '' : v + ' ms'; });
+    set('gap', s.behind > 15 ? Math.round(s.behind / 5) * 5 : 0, (v) => { E.gap.textContent = v ? `${v} m behind ${s.leader || '1st'}` : ''; });
+    set('wind', s.help > 0.08 ? Math.max(1, Math.round(s.help * 4)) : 0, (v, old) => { E.wind.textContent = v ? 'Tailwind ' + '\u203a'.repeat(v) : ''; if (v > (old || 0)) this._pop(E.wind); });
     this._txt('spd', E.spd, String(Math.round(Math.abs(s.speedKmh || 0))));
 
     // drift meter: three lamps that fill one after another
@@ -475,6 +479,9 @@ export class UI {
     }
     set('boost', Math.round(clamp(s.boost || 0, 0, 1) * 8), (v) => { E.lines.style.opacity = v / 8; E.lines.classList.toggle('run', v > 0); });
     set('wrong', !!s.wrongWay, (v) => { E.wrong.classList.toggle('on', v); });
+    const boot = s.clamp != null && !s.wrongWay && !s.warningCliff;
+    set('clamp', boot, (v) => { E.clamp.classList.toggle('on', v); if (v) E.clampI.replaceChildren(this._icon('clamp')); });
+    if (boot) this._txt('clampT', E.clampT, `Wheel Clamp, ${Math.round(s.clamp / 10) * 10} m`);
     set('cliff', !!s.warningCliff && !s.wrongWay, (v) => { E.cliff.classList.toggle('on', v); });
     set('spec', s.spectating ? (typeof s.spectating === 'string' ? `Watching ${s.spectating}` : 'Watching the others finish') : '', (v) => { E.spect.textContent = v; });
     this._paint(s.paint || 0);

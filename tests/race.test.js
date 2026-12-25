@@ -19,7 +19,7 @@ test('every item used on one client exists on both', () => {
   for (const item of Object.keys(ITEMS)) {
     const { a, b, step, log } = pair(); step(90); b.me.item = item; b.me.spinT = 0; step(1, { p2: { use: true } });
     assert.equal(b.me.item, null, item); assert.ok(log.p1.some((e) => e.t === 'use' && e.item === item), item);
-    if (item !== 'nitro' && item !== 'shield') { assert.equal(b.items.entities.size, 1, item); assert.equal(a.items.entities.size, 1, item); }
+    if (!['nitro', 'shield', 'runaway'].includes(item)) { assert.equal(b.items.entities.size, 1, item); assert.equal(a.items.entities.size, 1, item); }
   }
 });
 test('each client simulates its own karts and sees the others close by', () => {

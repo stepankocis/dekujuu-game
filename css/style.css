@@ -55,7 +55,7 @@ img { -webkit-user-drag: none; }
 :focus { outline: none; }
 
 /* heavy italic: the one display voice */
-h1, h2, .btn, .seg button, .plate, .plate-in, .h-pos, .h-jeep b, .h-speed, .h-item small, .h-cliff, .h-wrong, .h-banner, .h-count,
+h1, h2, .btn, .seg button, .plate, .plate-in, .h-pos, .h-jeep b, .h-speed, .h-item small, .h-cliff, .h-wrong, .h-clamp, .h-banner, .h-count,
 .h-cam b, .t-btn b, .tagn, .cap, .tag, .board th, .board .n, .board .pts, blockquote, .paints span, #boot-msg {
   font-weight: 900; font-style: italic; letter-spacing: -.01em;
 }
@@ -393,6 +393,8 @@ html[data-screen=hud] .toasts { top: auto; bottom: calc(var(--sb) + 7.4rem); }
 .h-pos .sub { display: flex; gap: .8rem; margin-top: .5rem; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .h-pos .sub + .sub { margin-top: .3rem; font-size: 1.05rem; }
 .h-pos .pts { color: var(--yellow); transform-origin: 0 50%; }
+.h-pos .gap { font-size: 1.05rem; color: var(--haze); } .h-pos .gap b { color: var(--cyan); transform-origin: 0 50%; }
+.h-pos .gap:not(:has(:not(:empty))) { display: none; }
 .h-pos .ping { color: var(--haze); font-size: .95rem; }
 .h-feed { display: grid; justify-items: start; gap: .3rem; margin-top: .7rem; }
 .h-feed p {
@@ -464,13 +466,14 @@ html[data-screen=hud] .toasts { top: auto; bottom: calc(var(--sb) + 7.4rem); }
 .dr[data-l="3"] { animation: blink .22s steps(2, jump-none) infinite; }
 
 /* warnings: road signs that pop up under the Jeep bar */
-.h-cliff, .h-wrong {
+.h-cliff, .h-wrong, .h-clamp {
   left: var(--free); top: calc(var(--st) + 5.6rem); display: flex; align-items: center; gap: .6rem; padding: .3rem 1.1rem .35rem .6rem; font-size: 1.45rem; line-height: 1.1; white-space: nowrap;
   border: var(--line) solid var(--ink); border-radius: .6rem; opacity: 0; transform: translateX(-50%) scale(.6); transition: transform .18s var(--spring), opacity .12s;
 }
-.h-cliff { color: var(--ink); background: var(--yellow); } .h-wrong { color: #fff; background: #c4112f; }
+.h-cliff { color: var(--ink); background: var(--yellow); } .h-wrong, .h-clamp { color: #fff; background: #c4112f; }
+.h-clamp .ico { display: block; width: 2.7rem; height: 2.7rem; }
 .h-cliff svg, .h-wrong svg { width: 2.7rem; height: 2.7rem; }
-.h-cliff.on, .h-wrong.on { opacity: 1; transform: translateX(-50%); }
+.h-cliff.on, .h-wrong.on, .h-clamp.on { opacity: 1; transform: translateX(-50%); }
 .h-cliff.on svg, .h-wrong.on svg { animation: throb .28s ease-in-out infinite alternate; }
 
 .h-spect { left: 50%; bottom: calc(var(--sb) + .4rem); transform: translateX(-50%); padding: .4rem 1.1rem; font-weight: 700; white-space: nowrap; background: #0d0b26e0; border-radius: .5rem; }
@@ -608,7 +611,7 @@ body > .boot-note, noscript .boot-note { position: fixed; z-index: 11; left: 0; 
   .h-feed p:nth-child(n+4) { display: none; }
   .h-jeep { width: 17.5rem; margin-left: -8.75rem; } .h-jeep .lamp { width: 2.8rem; }
   .h-jeep > div { padding: .15rem .6rem .3rem 1.2rem; } .jt b { font-size: 1rem; } .jt span { font-size: .86rem; } .jt em { font-size: .82rem; } .jbar { height: .75rem; }
-  .h-cliff, .h-wrong { top: calc(var(--st) + 4.2rem); font-size: 1.15rem; padding: .2rem .8rem .25rem .5rem; } .h-cliff svg, .h-wrong svg { width: 2rem; height: 2rem; }
+  .h-cliff, .h-wrong, .h-clamp { top: calc(var(--st) + 4.2rem); font-size: 1.15rem; padding: .2rem .8rem .25rem .5rem; } .h-cliff svg, .h-wrong svg { width: 2rem; height: 2rem; }
   .h-banner { top: 31%; } .bn { padding: .4rem 1.4rem .5rem; } .bn strong { font-size: 1.8rem; } .bn > span { font-size: .95rem; padding-inline: .5rem; }
   .h-count { top: 20%; gap: .2rem; } .h-count .lamps i { width: 2rem; height: 2rem; } .h-count .lamps { padding: .4rem .6rem; } .h-count b { font-size: 5.6rem; }
   .h-item { --size: 5.4rem; } .h-speed .num b { font-size: 3.2rem; }
@@ -659,7 +662,7 @@ body > .boot-note, noscript .boot-note { position: fixed; z-index: 11; left: 0; 
   .h-pos { top: var(--row); max-width: calc(56vw - 2.9rem); } .h-map { top: var(--row); }
   .h-pos .rank b { font-size: 4.2rem; }
   .h-feed p { font-size: .87rem; max-width: 100%; } .h-feed p:nth-child(n+4) { display: none; }
-  .h-cliff, .h-wrong { top: 41%; }
+  .h-cliff, .h-wrong, .h-clamp { top: 41%; }
   .h-banner { top: 49%; } .bn { padding: .5rem 1.6rem .6rem; } .bn strong { font-size: 2.1rem; }
   .h-count { top: 41%; } .h-count b { font-size: 7rem; }
   html:not(.touch) .h-item { --size: 5.6rem; }
@@ -698,7 +701,7 @@ body > .boot-note, noscript .boot-note { position: fixed; z-index: 11; left: 0; 
 /* the shortest phones, either way up */
 @media (max-height: 700px) and (orientation: portrait) {
   .h-feed p:nth-child(n+3) { display: none; }
-  .h-cliff, .h-wrong { top: 47%; font-size: 1.2rem; } .h-cliff svg, .h-wrong svg { width: 2rem; height: 2rem; }
+  .h-cliff, .h-wrong, .h-clamp { top: 47%; font-size: 1.2rem; } .h-cliff svg, .h-wrong svg { width: 2rem; height: 2rem; }
   .h-banner { top: 55%; } .bn strong { font-size: 1.6rem; } .h-count { top: 43%; } .h-count b { font-size: 5rem; }
 }
 @media (max-width: 700px) and (orientation: landscape) { .bn { padding-inline: 1rem; } .bn strong { font-size: 1.4rem; } }

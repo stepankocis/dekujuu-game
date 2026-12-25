@@ -80,7 +80,7 @@ function render(pip) {
 
 // ------------------------------------------------------------------ race life cycle
 const models = new Map();
-let race = null, net = null, mode = 'menu', paused = false, solo = null, lobby = { laps: 3, difficulty: 1 }, now = 0, finishAt = null, wrongT = 0, tvT = 0, tvK = null, lastRace = null, posT = 0, shownRank = 0;
+let race = null, net = null, mode = 'menu', paused = false, solo = null, lobby = { laps: 3, difficulty: 1 }, now = 0, finishAt = null, wrongT = 0, tvT = 0, tvK = null, lastRace = null, posT = 0, clampT = 0, shownRank = 0;
 
 function clearRace() { for (const m of models.values()) { scene.remove(m.group); m.dispose(); } models.clear(); fx.reset(); race?.items.reset(); wreckCam.stop(); ui.setWreckCam(null); race = null; }
 function begin(opts) {
@@ -182,12 +182,16 @@ function onEvent(e) {
     case 'land': if (hud) sound('land', k, clamp(e.v / 12, 0.3, 1)); if (e.v > 5) { for (let i = 0; i < 5; i++) fx.dust(k.x + Math.sin(i * 1.3) * 1.2, k.y + 0.1, k.z + Math.cos(i * 1.3) * 1.2, world.env.day > 0.5 ? '#c9a777' : '#8d93a8'); if (mine) { cam.bump(0.2); input.rumble(0.3, 80); } } break;
     case 'wall': if (hud) sound('wall', k, clamp(e.v / 14, 0.3, 1)); fx.sparks(k.x, k.y + 0.5, k.z, null, '#ffd27a', 10); if (mine) { cam.bump(clamp(e.v / 30, 0.1, 0.5)); input.rumble(0.5, 90); } break;
     case 'crash': { const o = race.byId.get(e.other); if (e.v > 2) fx.sparks(e.x, e.y, e.z, null, '#ffe0a0', Math.min(24, 6 + e.v * 1.5)); if (hud && e.v > 1.5) audio.play('crash', { ...at(e.x, e.y, e.z), gain: clamp(e.v / 12, 0.25, 1) }); if (mine || o === me) { cam.bump(clamp(e.v / 22, 0.08, 0.55)); input.rumble(clamp(e.v / 15, 0.2, 1), 130); } break; }
-    case 'spin': if (hud) sound('spin', k); fx.smoke(k.x, k.y + 0.4, k.z, { count: 6, size: 1.3, life: 0.8 }); if (mine) { cam.bump(0.4); ui.flash('hit'); } break;
+    case 'spin': if (hud) sound('spin', k); fx.smoke(k.x, k.y + 0.4, k.z, { count: 6, size: 1.3, life: 0.8 }); if (mine) { cam.bump(0.4); ui.flash('hit'); } { const by = race.byId.get(e.by); if (hud && by?.runawayT > 0 && (mine || by === me)) ui.feed([tag(by), { item: 'runaway' }, tag(k)], 'hit'); } break;
     case 'blocked': if (hud) sound('blocked', k); fx.sparks(k.x, k.y + 1, k.z, null, '#dff0ff', 16); break;
     case 'item': if (mine && hud) audio.play('itemGet'); break;
     case 'box': if (hud) sound('itemBox', k); if (mine) audio.play('roll'); if (e.remote) break; break;
-    case 'use': { const by = race.byId.get(e.by); if (hud) sound(e.item, by); if (e.item === 'horn' && by === me) cam.bump(0.35); break; }
-    case 'hit': { const by = race.byId.get(e.by); if (hud && e.item === 'paint') { sound('splat', k); if (mine) ui.paintSplat(by ? colorsOf(by) : undefined); } if (e.item === 'drone') fx.explosion(k.x, k.y + 0.6, k.z, 0.35, { debris: 6 }); if (hud && by && by !== k && (mine || by === me)) ui.feed([tag(by), { item: e.item }, tag(k)], 'hit'); break; }
+    case 'use': {
+      const by = race.byId.get(e.by); if (hud) sound(e.item, by);
+      if (hud && e.item === 'runaway' && by === me) { ui.banner('No brakes', 'Hold on. Nothing can stop you', 'epic', 1800); ui.flash('boost'); cam.bump(0.6); input.rumble(1, 500); }
+      if (hud && e.item === 'clamp') { const to = race.byId.get(e.target); if (to) ui.feed([tag(by), { item: 'clamp' }, 'is after', tag(to)], 'hit'); if (to && to === me) { ui.banner('Wheel Clamp', me.item === 'shield' ? 'Coming for you. Use that shell' : 'Coming for you. Find a shell', 'danger', 1900); audio.play('warning'); } }
+      if (e.item === 'horn' && by === me) cam.bump(0.35); break; }
+    case 'hit': { const by = race.byId.get(e.by); if (hud && e.item === 'paint') { sound('splat', k); if (mine) ui.paintSplat(by ? colorsOf(by) : undefined); } if (e.item === 'drone' || e.item === 'clamp') fx.explosion(k.x, k.y + 0.6, k.z, 0.35, { debris: 6 }); if (hud && by && by !== k && (mine || by === me)) ui.feed([tag(by), { item: e.item }, tag(k)], 'hit'); break; }
     case 'fall':
       if (hud) { sound('fall', k, mine ? 1 : 0.9); if (k.kind === 'jeep' || (e.by != null && e.by === me?.id)) wreckCam.start(k); if (mine) { ui.banner('No brakes', 'Again', 'danger', 1700); input.rumble(0.8, 300); } }
       break;
@@ -241,8 +245,11 @@ function updateHud(dt) {
   if (shownRank && me.rank < shownRank && race.t > 4 && !me.finished) audio.play('position'); shownRank = me.rank;
   let dist = track.delta(me.s, j.s); const near = Math.abs(dist) < 45 && j.wreckT <= 0;
   const g = Math.max(0, race.t);
+  let lead = null; for (const k of race.karts) if (k.human && !k.finished && (!lead || k.progress > lead.progress)) lead = k;
+  let boot = null; for (const e of race.items.entities.values()) if (e.item === 'clamp' && e.target === me.id) { const d = track.delta(e.s, me.s); boot = d < -25 ? d + track.length : Math.max(0, d); }
+  if (boot != null && (clampT -= dt) <= 0) { clampT = Math.max(0.3, Math.min(1.2, boot / 90)); audio.play('warning', { gain: boot < 90 ? 0.8 : 0.4 }); }
   ui.updateHud({
-    rank: me.rank, total: race.karts.length, lap: me.lap, laps: race.laps, time: me.finished ? me.finishTime : g, speedKmh: me.speed * 3.6 * 1.25, item: me.item, itemRolling: me.itemRollT > 0,
+    rank: me.rank, total: race.karts.length, lap: me.lap, laps: race.laps, time: me.finished ? me.finishTime : g, speedKmh: me.speed * 3.6 * 1.25, item: me.item, itemRolling: me.itemRollT > 0, behind: g > 5 ? me.behind : 0, leader: lead && lead !== me ? lead.name : '', help: me.finished ? 0 : me.help, clamp: boot,
     driftLevel: me.driftLevel, driftCharge: me.driftCharge, boost: me.boostT > 0 ? 1 : 0, points: me.jeepWrecks * POINTS_JEEP_WRECK + me.wrecks * POINTS_WRECK + (me.finished ? scoreOf(me) - me.jeepWrecks * POINTS_JEEP_WRECK - me.wrecks * POINTS_WRECK : 0),
     jeep: { armor: j.wreckT > 0 || j.falling ? 0 : j.armor, dist, wrecked: j.wreckT > 0 || j.falling, wrecksByMe: me.jeepWrecks, targetId: near && dist < 0 && dist > -14 ? me.id : null },
     karts: race.karts.map((k) => ({ id: k.id, x: k.x, z: k.z, kind: k.kind, color: colorOf(k), me: k === me })),

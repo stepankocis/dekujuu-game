@@ -5,12 +5,12 @@
 // velocities 1 cm/s, s 5 cm. Timers are rounded up so that "still active" survives.
 import { ITEMS } from './config.js';
 
-const FORMAT = 1, HEAD = 10, REC = 45, MAX_COUNT = 32;
+const FORMAT = 2, HEAD = 10, REC = 46, MAX_COUNT = 32;
 const ITEM_IDS = Object.keys(ITEMS);
 const TAU = Math.PI * 2;
 // countdown timers and driftCharge: [field, seconds per unit], one byte each
 const TIMERS = [['boostT', 0.02], ['spinT', 0.02], ['paintT', 0.05], ['shieldT', 0.08], ['invulnT', 0.02], ['wreckT', 0.02], ['itemRollT', 0.02], ['driftCharge', 0.04]];
-const COUNTDOWN = TIMERS.slice(0, 7).map((t) => t[0]);
+const COUNTDOWN = [...TIMERS.slice(0, 7).map((t) => t[0]), 'runawayT'], RUN = 0.04;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const q = (v, unit, lo, hi) => (Number.isFinite(v) ? clamp(Math.round(v / unit), lo, hi) : 0);
@@ -44,6 +44,7 @@ export function packKarts(karts, now) {
     d.setUint8(o + 38, q(k.hopY, 0.01, 0, 255));
     d.setInt8(o + 39, q(k.pitch, 1 / 80, -127, 127)); d.setInt8(o + 40, q(k.roll, 1 / 80, -127, 127));
     d.setFloat32(o + 41, Number.isFinite(k.finishTime) ? k.finishTime : 0, true);
+    d.setUint8(o + 45, k.runawayT > 0 ? clamp(Math.ceil(k.runawayT / RUN - 1e-6), 1, 255) : 0);
     o += REC;
   }
   return buf;
@@ -69,7 +70,7 @@ export function unpackKarts(data) {
       steer: d.getInt8(o + 18) / 127, lap: d.getInt8(o + 27), s: d.getUint16(o + 28, true) * 0.05, lateral: d.getInt16(o + 30, true) * 0.01,
       armor: d.getUint8(o + 32), item: ITEM_IDS[d.getUint8(o + 33) - 1] ?? null, points: d.getUint16(o + 34, true),
       wrecks: d.getUint8(o + 36), jeepWrecks: d.getUint8(o + 37), hopY: d.getUint8(o + 38) * 0.01,
-      pitch: d.getInt8(o + 39) / 80, roll: d.getInt8(o + 40) / 80, finishTime: Number.isFinite(ft) ? ft : 0,
+      pitch: d.getInt8(o + 39) / 80, roll: d.getInt8(o + 40) / 80, finishTime: Number.isFinite(ft) ? ft : 0, runawayT: d.getUint8(o + 45) * RUN,
     };
     for (let j = 0; j < TIMERS.length; j++) k[TIMERS[j][0]] = d.getUint8(o + 19 + j) * TIMERS[j][1];
     karts.push(k);

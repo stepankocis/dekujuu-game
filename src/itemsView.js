@@ -117,6 +117,11 @@ const SWOOSH = `
 const PROP = `
     float d = length(vP.xz), a = abs(sin(atan(vP.x, vP.z) + uTime * 31.0));
     col = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.2), smoothstep(0.82, 0.86, d)); alpha = (0.16 + 0.5 * smoothstep(0.75, 1.0, a)) * smoothstep(1.0, 0.95, d);`;
+const COMET = `
+    float back = clamp((2.6 - vP.z) / 6.4, 0.0, 1.0);                         // 0 at the nose, 1 at the tail
+    float streak = 0.5 + 0.5 * sin(atan(vP.y, vP.x) * 9.0 + vP.z * 1.3 + uTime * 26.0 + wob(vP) * 1.5);
+    col = mix(vec3(1.0, 0.95, 0.7), mix(vec3(1.0, 0.45, 0.05), vec3(1.0, 0.06, 0.4), smoothstep(0.3, 0.9, back)), smoothstep(0.0, 0.3, back)) * 1.15;
+    alpha = (0.22 + 0.7 * streak * streak + 0.4 * smoothstep(0.16, 0.0, back)) * smoothstep(1.0, 0.55, back + 0.25 * streak);`;
 const SHIELD = `
     float edge = pow(1.0 - clamp(dot(N, E), 0.0, 1.0), 1.5);
     float shine = fract(vP.y * 0.32 + vP.z * 0.2 - uTime * 0.55), band = smoothstep(0.0, 0.05, shine) * smoothstep(0.16, 0.05, shine);
@@ -180,6 +185,16 @@ function droneGeometry() {
   for (const x of [0.36, -0.36]) p.push(part(new THREE.CapsuleGeometry(0.04, 0.8, 3, 6), '#1b2250', at(x, -0.42, 0, Math.PI / 2)), part(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 5), '#1b2250', at(x * 0.9, -0.28, 0.18)), part(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 5), '#1b2250', at(x * 0.9, -0.28, -0.18)));
   return merge(...p);
 }
+/** Yellow wheel boot: jaws round a big stop plate, carried by a rotor. Faces +Z. */
+function clampGeometry() {
+  const yellow = '#ffc21f', ink = '#1b2250', arc = (r, x) => part(new THREE.TorusGeometry(r, 0.15, 8, 28, Math.PI * 1.35), yellow, at(0, 0, x, 0, 0, Math.PI * 0.825 + Math.PI));
+  const p = [arc(0.82, 0.3), arc(0.82, -0.3), part(new THREE.CylinderGeometry(0.52, 0.52, 0.14, 8), '#ff2d3f', at(0, 0, 0.44, Math.PI / 2, Math.PI / 8)), part(new THREE.BoxGeometry(0.7, 0.17, 0.08), '#ffffff', at(0, 0, 0.53)),
+    part(new THREE.CylinderGeometry(0.16, 0.16, 0.8, 10), ink, at(0, 0, 0, Math.PI / 2)), part(new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8), ink, at(0, 1.1, 0)), part(new THREE.BoxGeometry(0.3, 0.22, 0.75), ink, at(0, 0.84, 0))];
+  for (const x of [0.62, -0.62]) p.push(part(new THREE.BoxGeometry(0.24, 0.3, 0.8), '#ff7a1a', at(x, -0.58, 0, 0, 0, x * 1.2)));
+  return merge(...p);
+}
+/** Bow wave of flames round a kart with No Brakes: closed at the nose, open at the tail. */
+const cometGeometry = () => new THREE.LatheGeometry([[0.01, 2.6], [0.7, 2.45], [1.25, 2.0], [1.6, 1.2], [1.75, 0.1], [1.7, -1.4], [1.5, -2.8], [1.2, -3.8]].map(([x, y]) => new THREE.Vector2(x, y)), 32).rotateX(Math.PI / 2);
 /** Flat irregular puddle in the XZ plane. uv.x = 0 at the middle, 1 at the rim. */
 function blobGeometry(radius, spikes, amp, drops, seed) {
   let q = seed; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
@@ -204,7 +219,7 @@ export class ItemsView {
     this.dummy = new THREE.Object3D(); this.dummy.rotation.order = 'YXZ';
     this._a = {}; this._b = {}; this.epoch = 0;
     this._boxes(); this._shards(); this._materials();
-    this.pools = {}; this.live = new Map(); this.shields = new Map(); this.rings = []; this.frame = 0;
+    this.pools = {}; this.live = new Map(); this.shields = new Map(); this.comets = new Map(); this.rings = []; this.frame = 0;
   }
 
   // --- boxes
@@ -283,7 +298,7 @@ export class ItemsView {
     const flat = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
     const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
     this.geo = {
-      wrench: wrenchGeometry(), drone: droneGeometry(), oil: [11, 47, 93].map((s) => blobGeometry(OIL_RADIUS + 0.7, 5, 0.55, 4, s)), splat: [5, 77, 131].map((s) => blobGeometry(5.6, 9, 1, 9, s)),
+      wrench: wrenchGeometry(), drone: droneGeometry(), clamp: clampGeometry(), comet: cometGeometry(), rotor: new THREE.CircleGeometry(1.15, 24).rotateX(-Math.PI / 2), oil: [11, 47, 93].map((s) => blobGeometry(OIL_RADIUS + 0.7, 5, 0.55, 4, s)), splat: [5, 77, 131].map((s) => blobGeometry(5.6, 9, 1, 9, s)),
       disc: new THREE.CircleGeometry(1, 32), prop: new THREE.CircleGeometry(0.44, 20).rotateX(-Math.PI / 2), ball: new THREE.SphereGeometry(0.62, 24, 16),
       neck: merge(part(new THREE.CylinderGeometry(0.2, 0.26, 0.2, 14), '#ffffff', at(0, 0.66, 0)), part(new THREE.TorusGeometry(0.2, 0.05, 6, 16, Math.PI), '#ffd9a0', at(0, 0.76, 0)), part(new THREE.TorusGeometry(0.63, 0.05, 6, 32), '#ffffff', at(0, 0, 0, Math.PI / 2))),
       light: new THREE.BoxGeometry(0.27, 0.15, 0.22), eye: new THREE.SphereGeometry(0.15, 12, 8),
@@ -293,7 +308,7 @@ export class ItemsView {
       paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.15, emissive: '#ffffff', emissiveIntensity: 0 }),
       red: new THREE.MeshBasicMaterial({ color: '#ff1f3a' }), blue: new THREE.MeshBasicMaterial({ color: '#1f6bff' }), off: new THREE.MeshBasicMaterial({ color: '#26224a' }),
       prop: shader(PROP, { transparent: true, depthWrite: false, side: THREE.DoubleSide }), swoosh: shader(SWOOSH, add), bomb: shader(BOMB), chrome: shader(CHROME),
-      oil: () => shader(OIL, flat), splat: () => shader(SPLAT, flat), ring: () => shader(RING, { transparent: true, depthWrite: false, side: THREE.DoubleSide }), bubble: () => shader(SHIELD, { transparent: true, depthWrite: false }),
+      oil: () => shader(OIL, flat), splat: () => shader(SPLAT, flat), ring: () => shader(RING, { transparent: true, depthWrite: false, side: THREE.DoubleSide }), bubble: () => shader(SHIELD, { transparent: true, depthWrite: false }), comet: () => shader(COMET, { transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     };
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
@@ -314,6 +329,11 @@ export class ItemsView {
       const lamp = (x, color) => { const m = mesh(G.light, M.off, o.body); m.position.set(x, 0.37, -0.05); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.glow, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.setScalar(2.6); s.position.set(x * 1.3, 0.45, -0.05); o.body.add(s); return { m, s }; };
       o.red = lamp(0.16, '#ff2440'); o.blue = lamp(-0.16, '#2a78ff');
       mesh(G.eye, M.red, o.body).position.set(0, -0.02, 0.62);
+    } else if (kind === 'clamp') {
+      o.body = new THREE.Group(); g.add(o.body); mesh(G.clamp, M.paint, o.body).castShadow = true; o.body.scale.setScalar(1.25);
+      const r = mesh(G.rotor, M.prop, o.body); r.position.y = 1.4; r.renderOrder = 4;
+      o.lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.glow, color: '#ff8a1a', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); o.lamp.scale.setScalar(4); o.body.add(o.lamp);
+    } else if (kind === 'comet') { o.ball = mesh(G.comet, M.comet()); o.ball.renderOrder = 6;
     } else if (kind === 'oil') { o.flat = mesh(G.oil[0], M.oil()); o.flat.renderOrder = 1; } else if (kind === 'paint') {
       o.bomb = new THREE.Group(); g.add(o.bomb); mesh(G.ball, M.bomb, o.bomb); mesh(G.neck, M.chrome, o.bomb);
       o.flat = mesh(G.splat[0], M.splat()); o.flat.renderOrder = 1;
@@ -352,6 +372,9 @@ export class ItemsView {
       g.position.set(e.x, e.y, e.z); g.rotation.y = e.yaw; o.body.rotation.set(0.24, 0, Math.sin(e.t * 5) * 0.12);
       const on = (e.t * 5) % 1 < 0.5; // police-style alternating strobe
       for (const [l, lit, m] of [[o.red, on, this.mat.red], [o.blue, !on, this.mat.blue]]) { l.m.material = lit ? m : this.mat.off; l.s.visible = lit; }
+    } else if (e.item === 'clamp') {
+      g.position.set(e.x, e.y + 0.2, e.z); g.rotation.y = e.yaw; o.body.rotation.set(0.2, 0, Math.sin(e.t * 7) * 0.25); o.lamp.material.opacity = 0.25 + 0.5 * Math.abs(Math.sin(e.t * 9));
+      if ((o.puff = (o.puff || 0) - dt) <= 0) { o.puff = 0.04; this.fx?.smoke?.(e.x, e.y + 0.3, e.z, { size: 0.7, life: 0.5, alpha: 0.5, color: '#ffb35a' }); }
     } else if (e.item === 'oil') {
       const u = Math.min(1, e.t / 0.35), k = (1 - (1 - u) ** 3) * Math.min(1, (OIL_LIFE - e.t) / 0.8);
       o.flat.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k));
@@ -369,7 +392,7 @@ export class ItemsView {
   /** Something vanished before its time: it hit somebody (or ran out of bounces). */
   _finish(o) {
     const { x, y, z } = o.last, fx = this.fx;
-    if (o.kind === 'drone') { this._burst(x, y, z, 10, 10); fx?.explosion?.(x, y, z, 0.7); }
+    if (o.kind === 'drone' || o.kind === 'clamp') { this._burst(x, y, z, 10, 10); fx?.explosion?.(x, y, z, 0.7); }
     if (o.kind === 'wrench' && y > -15) { this._burst(x, y, z, 6, 8); fx?.sparks?.(x, y, z, { x: 0, y: 1, z: 0 }, '#ffe08a', 14); }
   }
 
@@ -385,7 +408,7 @@ export class ItemsView {
       if (o.kind) this._update(o, e, dt, now);
     }
     for (const [eid, o] of this.live) if (o.frame !== this.frame) { this.live.delete(eid); if (o.kind) { this._finish(o); this._free(o); } }
-    this._syncShields(karts, dt, now); this._syncRings(dt); this._syncShards(dt);
+    this._syncShields(karts, dt, now); this._syncComets(karts, dt, now); this._syncRings(dt); this._syncShards(dt);
   }
 
   _syncRings(dt) {
@@ -415,12 +438,29 @@ export class ItemsView {
     }
   }
 
+  _syncComets(karts, dt, now) {
+    for (const k of karts) if (k.runawayT > 0 && !this.comets.has(k.id)) { const o = this._get('comet'); o.on = 0; this.comets.set(k.id, o); }
+    for (const [id, o] of this.comets) {
+      const k = karts.find((c) => c.id === id), on = k && k.runawayT > 0;
+      o.on = Math.min(1, Math.max(0, o.on + (on ? dt / 0.25 : -dt / 0.35)));
+      if (!k || (!on && o.on <= 0)) { this.comets.delete(id); this._free(o); continue; }
+      const s = o.on * (1 + 0.04 * Math.sin(now * 40));
+      o.group.position.set(k.x, k.y + 0.85 + (k.hopY || 0), k.z); o.group.rotation.set(-(k.pitch || 0), k.yaw, 0);
+      o.ball.scale.set(s, s, 0.6 + 0.5 * o.on); o.ball.material.uniforms.uFade.value = o.on;
+      if (on && (o.puff = (o.puff || 0) - dt) <= 0) {                                     // burning tyre tracks
+        o.puff = 0.02; const c = Math.cos(k.yaw), n = Math.sin(k.yaw), w = (o.side = -(o.side || 1)) * 1.1;
+        this.fx?.flame?.(k.x - n * 1.6 - c * w, k.y + 0.35, k.z - c * 1.6 + n * w, k.vx * 0.45, 1.6, k.vz * 0.45, '#ff7a1a');
+      }
+    }
+  }
+
   /** Clear everything at once, without hit effects. */
   reset() {
     for (const o of this.live.values()) if (o.kind) this._free(o);
     for (const o of this.shields.values()) this._free(o);
+    for (const o of this.comets.values()) this._free(o);
     for (const o of this.rings) this._free(o);
-    this.live.clear(); this.shields.clear(); this.rings.length = 0;
+    this.live.clear(); this.shields.clear(); this.comets.clear(); this.rings.length = 0;
   }
 }
 
@@ -512,5 +552,20 @@ const ICONS = {
     shape(c, 'M-28 -7 C-10 -8 2 -14 14 -29 Q24 0 14 29 C2 14 -10 8 -28 7Z', lin(c, 0, -28, 0, 28, '#fff3b0', '#ffc21f', '#d9790a'));
     shape(c, circle(15, 0, 9, 29), lin(c, 0, -28, 0, 28, '#ffdf6e', '#a84d06'), 8); c.fillStyle = '#4a1d10'; c.fill(circle(16, 0, 5, 21));
     shine(c, 'M-20 -3 C-8 -4 -1 -8 6 -15', 4.5); c.restore();
+  },
+  runaway(c) {                      // a brake pedal that came off, on fire
+    c.save(); c.translate(50, 50); c.rotate(0.3);
+    shape(c, 'M-27 8 C-46 -6 -36 -24 -28 -42 C-22 -34 -18 -32 -14 -34 C-14 -44 -6 -50 2 -54 C2 -44 8 -40 14 -38 C18 -42 20 -46 20 -50 C36 -34 46 -10 28 10Z', lin(c, 0, -52, 0, 10, '#ff2f6e', '#ff7a1a', '#ffd21f'));
+    c.fillStyle = '#fff3a0'; c.fill(new Path2D('M-16 6 C-26 -8 -14 -16 -10 -24 C-4 -18 2 -20 4 -28 C12 -20 24 -8 16 6Z'));
+    shape(c, rrect(-6, 24, 12, 26, 4), lin(c, -6, 0, 6, 0, '#8794ad', '#f7faff', '#8d97ad'));
+    shape(c, rrect(-29, -6, 58, 34, 8), lin(c, 0, -6, 0, 28, '#4b5478', '#1b2250'));
+    c.strokeStyle = '#dfe7f2'; c.lineWidth = 5; c.stroke(new Path2D('M-17 3 V19 M-6 3 V19 M6 3 V19 M17 3 V19')); c.restore();
+  },
+  clamp(c) {
+    const jaw = new Path2D(); jaw.arc(50, 48, 33, Math.PI * 0.72, Math.PI * 2.28);
+    c.strokeStyle = INK; c.lineWidth = 25; c.stroke(jaw); c.strokeStyle = lin(c, 14, 12, 84, 80, '#fff09a', '#ffc21f', '#e08a08'); c.lineWidth = 15; c.stroke(jaw);
+    shape(c, 'M22 66 L40 78 L32 92 L14 80Z', '#ff7a1a'); shape(c, 'M78 66 L60 78 L68 92 L86 80Z', '#ff7a1a');
+    shape(c, 'M41 26 H59 L72 39 V57 L59 70 H41 L28 57 V39Z', lin(c, 0, 26, 0, 70, '#ff6b7c', '#e01636', '#a00d26'));
+    shape(c, rrect(34, 42, 32, 12, 3), '#fff', 0); shine(c, 'M25 32 Q32 21 44 18', 4.5);
   },
 };

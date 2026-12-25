@@ -95,6 +95,15 @@ export const SFX = {
       v.noise({ t: t + d, d: len, a: 0.02, hold: len - 0.15, g: 0.18, color: 'pink', lp: [1400, 1400, 1, 0.8, 'bandpass'] });
     }
   },
+  runaway(v, t, r) {                                                                                  // a snap, then a klaxon that keeps climbing
+    clang(v, t, r, 0.4, 0.3, 520); thump(v, t, 1, 150 * r, 0.35); v.hit('crash', t + 0.12, 0.4);
+    v.tone({ t: t + 0.1, f: [196 * r, 294 * r], to: 2.4, tt: 1.6, type: 'sawtooth', det: 14, d: 1.9, a: 0.04, hold: 1.4, g: 0.6, lp: [900, 3600, 1.5, 1.6], vib: [7, 60] });
+    v.noise({ t: t + 0.1, d: 2.2, a: 0.2, hold: 1.2, g: 0.8, color: 'pink', lp: [600, 3400, 1.4, 0.8, 'bandpass'], am: [30, 0.35, 44] });
+  },
+  clamp(v, t, r) {
+    clang(v, t, r, 0.36, 0.45, 340); clang(v, t + 0.13, r, 0.3, 0.4, 450);
+    for (let i = 0; i < 4; i++) v.tone({ t: t + 0.3 + i * 0.16, f: i % 2 ? 660 : 880, type: 'square', d: 0.15, hold: 0.1, g: 0.3, lp: [2600, 2200] });
+  },
   lap(v, t) { bell(v, t, 81, 0.4, 0.3); bell(v, t + 0.11, 86, 0.42, 0.7); v.tone({ t: t + 0.11, f: N(v, t, [66, 74]), type: 'triangle', d: 0.5, g: 0.3 }); },
   finalLap(v, t) {
     whoosh(v, t, 0.5, 0.7, 500, 5000);
@@ -133,8 +142,8 @@ export const SFX = {
 // Output trims (measured, see the mix notes in audio.js) so each effect peaks where it should.
 export const LEVEL = { drift1: 3, drift2: 1.5, hop: 2.4, wall: 2, roll: 3, itemBox: 1.8, wrench: 1.7, ricochet: 2, land: 1.5, splat: 1.5, position: 1.4 };
 // Minimum seconds between two plays of a name; 0.06 when not listed.
-export const GAP = { roll: 0.04, wall: 0.14, crash: 0.12, land: 0.14, hop: 0.1, boost: 0.15, pad: 0.2, drift1: 0.15, drift2: 0.15, drift3: 0.15, spin: 0.25, fall: 0.3, explosion: 0.12, horn: 0.25, warning: 0.45, position: 0.3, uiMove: 0.03, uiClick: 0.03, finalLap: 1, finish: 1, win: 1, lose: 1, jeepWreck: 0.8, lap: 0.5, join: 0.15 };
+export const GAP = { roll: 0.04, wall: 0.14, crash: 0.12, land: 0.14, hop: 0.1, boost: 0.15, pad: 0.2, drift1: 0.15, drift2: 0.15, drift3: 0.15, spin: 0.25, fall: 0.3, explosion: 0.12, horn: 0.25, runaway: 0.3, clamp: 0.3, warning: 0.3, position: 0.3, uiMove: 0.03, uiClick: 0.03, finalLap: 1, finish: 1, win: 1, lose: 1, jeepWreck: 0.8, lap: 0.5, join: 0.15 };
 // Distance (m) at which an effect has halved. Default 20.
-export const REACH = { explosion: 70, horn: 45, fall: 35, jeepWreck: 1e6, crash: 24, ricochet: 24, drone: 24, hop: 10, land: 14 };
+export const REACH = { explosion: 70, horn: 45, runaway: 60, clamp: 40, fall: 35, jeepWreck: 1e6, crash: 24, ricochet: 24, drone: 24, hop: 10, land: 14 };
 // Music dip while it plays: [amount, seconds]
-export const DUCK = { explosion: [0.65, 1.6], jeepWreck: [0.6, 2], finish: [0.55, 1.8], win: [0.8, 3], lose: [0.8, 2.4], finalLap: [0.45, 1.3], horn: [0.3, 1.2], go: [0.2, 0.6] };
+export const DUCK = { explosion: [0.65, 1.6], jeepWreck: [0.6, 2], finish: [0.55, 1.8], win: [0.8, 3], lose: [0.8, 2.4], finalLap: [0.45, 1.3], horn: [0.3, 1.2], runaway: [0.4, 1.8], go: [0.2, 0.6] };

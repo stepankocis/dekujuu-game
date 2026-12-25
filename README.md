@@ -21,6 +21,11 @@ Static files, no build step. Locally: `npm start`, then open http://localhost:80
 
 Scoring: finishing place (12, 9, 7, 5...), +5 for each Jeep wreck, +2 for any other wreck.
 
+Catching up: the further you are behind the leading player, the stronger your tailwind (up to 18 % more top speed), the
+shorter your wrecks, and the better the item boxes. Only drivers who are far behind find **No Brakes** (an unstoppable
+autopilot charge) and the **Wheel Clamp** (hunts the leader; a Chrome Shell stops it). All numbers are in
+`src/comeback.js`.
+
 ## Online
 
 Create a room and send the link. Browsers connect directly to the host over WebRTC; the free public PeerJS server is

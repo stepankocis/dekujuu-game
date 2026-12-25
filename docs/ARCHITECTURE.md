@@ -22,6 +22,7 @@ yaw forward = (sin, 0, cos); model forward = +Z; right = (-cos yaw, 0, sin yaw);
   spinT /*seconds left spinning out*/, paintT /*screen covered*/, shieldT, invulnT, hopY,
   wreckT /*>0 while wrecked, counts down to respawn*/, falling:bool, armor /*jeep only, 0..JEEP_ARMOR*/,
   lastHitBy, lastHitAt, item /*id|null*/, itemRollT /*roulette*/, finished:bool, finishTime, rank,
+  behind, help /*catch-up, see comeback.js*/, runawayT /*No Brakes*/,
   wrecks /*others I wrecked*/, jeepWrecks, points, pitch, roll /*visual*/, input }
 ```
 Input: `{ steer:-1..1, throttle:0..1, brake:0..1, drift:bool, use:bool, back:bool /*throw/look backwards*/ }`
@@ -38,16 +39,21 @@ Input: `{ steer:-1..1, throttle:0..1, brake:0..1, drift:bool, use:bool, back:boo
 - `rankKarts(karts)` sets rank by finish order then progress.
 - Events: `{t:'boost',id,level} {t:'land',id,v} {t:'jump',id} {t:'wall',id,v} {t:'crash',id,v,x,y,z}(kart-kart) {t:'spin',id,by} {t:'fall',id} {t:'wreck',id,by|null,cause,x,y,z}
   {t:'respawn',id} {t:'lap',id,lap} {t:'finish',id,time} {t:'driftLevel',id,level} {t:'bump',...} {t:'blocked',id}`
+- `startRunaway(kart)`: the No Brakes item. While `runawayT > 0` the kart steers itself, cannot be hit, and `collideKarts` spins whoever
+  touches it. The owner of the *victim* decides that, so it needs no message (`runawayT` is in the snapshot).
+### src/comeback.js  PURE
+- All catch-up tuning. `rankKarts` sets `kart.behind` (metres behind the leading player; computer karts count only beyond `COMEBACK.cpu`),
+  `helpAt(behind) -> 0..1`, `stepKart` eases that into `kart.help` for players: top speed, acceleration, shorter wrecks. Items use it too.
 ### src/ai.js  PURE
 - `aiInput(kart, karts, track, now, dt, difficulty /*0..2*/, itemsView) -> input` (keeps private state on `kart._ai`).
 ### src/items.js  PURE  (logic)
-- `rollItem(rank, total, rng) -> id`
+- `rollItem(rank, total, rng, help, clamp) -> id`; `runaway` and `clamp` only come up with help > 0, and one clamp per 20 s for the whole field
 - `class ItemWorld { constructor(track); boxes:[{i,x,y,z,takenT}]; entities:Map(eid->entity);`
   `step(dt, now, karts, ev)`; `use(kart, itemId, now, back) -> useMsg`; `spawn(useMsg, karts, now)`; `removeEntity(eid)`; `takeBox(i)`; `reset()` }`
   `useMsg = {t:'use', eid, by, item, x,y,z, yaw, back, target /*kart id|null*/, seed}` is JSON-safe and broadcast; every client calls `spawn` with it.
   Only a kart's owner (kart.local) detects pickups/hits on that kart. Hits call physics.applyHit and push `{t:'hit',eid,id,by,item}`; pickups push `{t:'box',i,id}`.
 ### src/itemsView.js  three
-- `class ItemsView { constructor(scene, track, fx); sync(itemWorld, karts, dt, now); }`; draws boxes, entities and shield bubbles.
+- `class ItemsView { constructor(scene, track, fx); sync(itemWorld, karts, dt, now); }`; draws boxes, entities, shield bubbles and the No Brakes flames.
 ### src/effects.js  three
 - `class Effects { constructor(scene); update(dt, camera); explosion(x,y,z,scale=1); smoke(x,y,z,opts); sparks(x,y,z,dir,color,n); dust(x,y,z,color);
   flame(x,y,z,vx,vy,vz,color); debris(x,y,z,colors); confetti(x,y,z); shockwave(x,y,z,radius,color); paintSplat(x,y,z,colors); skid(kartId,wheel,x,y,z,nx,nz,on,color); steam(x,y,z); reset() }`. All pooled/instanced, no per-frame allocation.
