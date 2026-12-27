@@ -1,5 +1,5 @@
 // Shared constants. Dependency-free (runs in node and the browser).
-export const VERSION = 3;               // bump when the network protocol changes
+export const VERSION = 4;               // bump when the network protocol changes
 export const TICK = 1 / 60;             // fixed physics step
 export const MAX_KARTS = 8;
 export const MAX_HUMANS = 6;            // grid = humans + rival jeep + police up to MAX_KARTS

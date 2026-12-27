@@ -1,20 +1,11 @@
-// The circuit: neon city -> tunnel -> jungle -> cliff road -> tunnel -> city.
+// A closed circuit built from one of the maps in src/maps.js.
 // Dependency-free maths shared by physics, AI, items and scenery.
 //
 // Conventions (whole game): Y up, metres. yaw: forward = (sin yaw, 0, cos yaw).
 // right = forward x up = (-cos yaw, 0, sin yaw). Steering right DECREASES yaw.
 // s = distance along the centre line [0, length). lateral: + = right of travel.
-const K = 0.85;
-// x, z, y, halfWidth, zone starting here
-const PTS = [
-  [0, 60, 0, 9, 'city'], [0, -30, 0, 9], [0, -120, 0, 9], [8, -205, 0, 9], [62, -252, 0, 9],
-  [140, -250, 0, 8.5], [198, -212, 0, 8.5], [258, -192, 0, 8.5], [322, -222, 1, 8.5],
-  [392, -256, 4, 8, 'tunnel1'], [470, -270, 9, 8], [545, -262, 14, 8.5, 'jungle'],
-  [610, -218, 17, 9], [668, -190, 19, 9], [728, -222, 21, 9], [796, -206, 23, 9.5], [822, -140, 24, 9.5],
-  [774, -84, 23, 9.5], [712, -40, 24, 9], [700, 30, 26, 9, 'cliff'], [724, 100, 27, 9.5], [702, 176, 27, 9.5],
-  [630, 222, 26, 9.5], [550, 214, 25, 9], [478, 228, 24, 9.5], [410, 262, 20, 9, 'tunnel2'], [330, 262, 12, 8],
-  [250, 236, 4, 8.5, 'city'], [170, 214, 0, 8.5], [84, 212, 0, 9], [18, 164, 0, 9],
-];
+import { mapById } from './maps.js';
+
 const STEP = 2;
 
 function catmull(a, b, c, d, t) {
@@ -23,8 +14,8 @@ function catmull(a, b, c, d, t) {
 }
 const mod = (a, n) => ((a % n) + n) % n;
 
-export function createTrack() {
-  const n = PTS.length;
+export function createTrack(mapId) {
+  const map = mapById(mapId), PTS = map.points, K = map.scale, n = PTS.length;
   // 1. oversample the spline, 2. resample at even arc length
   const raw = [];
   for (let i = 0; i < n; i++) {
@@ -42,7 +33,7 @@ export function createTrack() {
   const length = cum[raw.length];
   const count = Math.round(length / STEP), step = length / count;
   const pts = [];
-  const zoneOfPt = []; let z = 'city';
+  const zoneOfPt = []; let z = PTS[0][4];
   for (const p of PTS) { if (p[4]) z = p[4]; zoneOfPt.push(z); }
   let j = 0;
   for (let i = 0; i < count; i++) {
@@ -65,34 +56,23 @@ export function createTrack() {
     pts[i].curv = d / (6 * step);
   }
 
-  // Zone ranges as [startS, endS) ; the city range wraps through 0.
-  const zones = {};
+  // Zone ranges as [startS, endS), in driving order; the first zone of a map wraps through 0.
+  const zones = {}, order = [];
   for (let i = 0; i < count; i++) {
     const p = pts[i], q = pts[mod(i - 1, count)];
-    if (p.zone !== q.zone) {
-      zones[p.zone === 'city' ? 'city' : p.zone] = { start: p.s };
-    }
+    if (p.zone !== q.zone) { zones[p.zone] = { start: p.s }; order.push(p.zone); }
   }
-  const order = ['tunnel1', 'jungle', 'cliff', 'tunnel2', 'city'];
   order.forEach((k, i) => { zones[k].end = zones[order[(i + 1) % order.length]].start; });
   const zs = (k, f) => { // s at fraction f through a zone
     const a = zones[k].start, len = mod(zones[k].end - a, length); return mod(a + len * f, length);
   };
 
   // Jump ramps: height eases up to `h` over `len` metres then drops away. Full road width.
-  const ramps = [
-    { s: zs('jungle', 0.10), len: 11, h: 1.9 },
-    { s: zs('cliff', 0.52), len: 12, h: 2.2 },
-    { s: zs('city', 0.80), len: 11, h: 1.7 },
-  ];
-  const boostPads = [ // 4 m wide, 6 m long, centred on s/lateral
-    { s: zs('city', 0.52), lateral: 0 }, { s: zs('city', 0.95), lateral: -4 }, { s: zs('tunnel1', 0.35), lateral: 3 },
-    { s: zs('jungle', 0.46), lateral: -4 }, { s: zs('cliff', 0.30), lateral: 3 },
-    { s: zs('cliff', 0.72), lateral: 4 }, { s: zs('tunnel2', 0.4), lateral: -3 },
-  ];
+  const ramps = map.ramps.map(([zone, f, len, h]) => ({ s: zs(zone, f), len, h }));
+  const boostPads = map.pads.map(([zone, f, lateral]) => ({ s: zs(zone, f), lateral })); // 4 m wide, 6 m long, centred on s/lateral
   const itemBoxes = [];
-  for (const [zk, f] of [['city', 0.66], ['city', 0.14], ['jungle', 0.24], ['jungle', 0.72], ['cliff', 0.12], ['cliff', 0.62], ['tunnel2', 0.7]]) {
-    for (const l of [-6, -2, 2, 6]) itemBoxes.push({ i: itemBoxes.length, s: zs(zk, f), lateral: l });
+  for (const [zone, f] of map.boxes) {
+    for (const l of [-6, -2, 2, 6]) itemBoxes.push({ i: itemBoxes.length, s: zs(zone, f), lateral: l });
   }
 
   /** Interpolated centre-line frame at s. */
@@ -153,10 +133,8 @@ export function createTrack() {
    */
   function edge(s, side) {
     const p = sample(s);
-    if (p.zone === 'city') return { type: 'wall', at: p.hw + 1.2 };
-    if (p.zone === 'jungle') return { type: 'soft', at: p.hw + 7 };
-    if (p.zone === 'cliff') return side < 0 ? { type: 'cliff', at: p.hw + 1.6 } : { type: 'soft', at: p.hw + 3 };
-    return { type: 'wall', at: p.hw + 0.6 };
+    const [type, out] = map.edges[p.zone][side < 0 ? 0 : 1];
+    return { type, at: p.hw + out };
   }
 
   /** Starting grid slot i (0 = pole). Rows of two behind the line at s = 0. */
@@ -164,6 +142,6 @@ export function createTrack() {
     return place(length - 8 - Math.floor(i / 2) * 7 - (i % 2) * 3, i % 2 ? 3.4 : -3.4);
   }
 
-  return { length, step, count, pts, zones, ramps, boostPads, itemBoxes, sample, place, project, edge, rampHeight, gridSlot,
+  return { map, length, step, count, pts, zones, ramps, boostPads, itemBoxes, sample, place, project, edge, rampHeight, gridSlot,
     zoneAt: zs, delta: (a, b) => { const d = mod(b - a, length); return d > length / 2 ? d - length : d; } };
 }

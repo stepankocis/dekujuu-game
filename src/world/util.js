@@ -93,7 +93,7 @@ export function roadFrame(track) {
   const P = (s, lat, dy = 0) => { track.sample(s, o); return [o.x + o.rx * lat, o.y + track.rampHeight(o.s) + dy, o.z + o.rz * lat]; };
   const yaw = (s) => track.sample(s, o).yaw;
   const at = (s, side) => track.edge(s, side).at;
-  return { P, yaw, at, sample: (s) => track.sample(s, {}) };
+  return { P, yaw, at, ramp: track.rampHeight, sample: (s) => track.sample(s, {}) };
 }
 
 /** Static point lights baked into vertex attribute `glow` (night scenery only). */

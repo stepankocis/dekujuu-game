@@ -32,10 +32,10 @@ export const contourMaterial = (map) => litMaterial({ map }, { key: 'contour', b
   { float n = vn(vWp.xz*.045)*3.2 + vn(vWp.xz*.15)*.9; float c = vWp.y*.62 + n; float w = fwidth(c); float f = abs(fract(c)-.5);
     float line = 1. - smoothstep(.05, .16+w, .5-f); line *= 1. - smoothstep(.35,.9,w); diffuseColor.rgb *= 1. - .52*line*vColor.g/(vColor.g+.02); }` });
 
-/** Dark layered rock for the cliff. */
-export const cliffMaterial = (map) => litMaterial({ map }, { key: 'cliff', body: /* glsl */`
+/** Dark layered rock for the cliff. `k`: how strongly the layers show. */
+export const cliffMaterial = (map, k = 1) => litMaterial({ map }, { key: 'cliff' + k, body: /* glsl */`
   { float al = vWp.x*.7+vWp.z*.7; float c = vWp.y*.55 + vn(vec2(al*.11, vWp.y*.09))*2.4 + vn(vec2(al*.4,vWp.y*.2))*.7; float f = fract(c); float w = fwidth(c);
-    float ledge = smoothstep(0.,.25,f)*(1.-smoothstep(.72,1.,f)); ledge = mix(ledge,.6,smoothstep(.4,1.2,w)); diffuseColor.rgb *= .5 + .85*ledge; }` });
+    float ledge = smoothstep(0.,.25,f)*(1.-smoothstep(.72,1.,f)); ledge = mix(ledge,.6,smoothstep(.4,1.2,w)); diffuseColor.rgb *= mix(1., .5 + .85*ledge, ${k.toFixed(2)}); }` });
 
 export function foliageMaterial(map) {
   const m = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42 });
@@ -133,11 +133,11 @@ export const boostMaterial = () => shader({
       gl_FragColor=vec4(c,1.);${TAIL}}`,
 });
 
-export const waterMaterial = () => shader({
+export const waterMaterial = (deep = '.06,.30,.30', pale = '.13,.46,.44', sky = '.55,.70,.68') => shader({
   uniforms: { uTime: U.uTime },
   vertexShader: `${FOGV}\nvarying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}`,
   fragmentShader: `${FOGF}\n${NOISE}\nuniform float uTime; varying vec3 vP; void main(){
       vec2 p=vP.xz; float a=vn(p*.22+vec2(uTime*.25,uTime*.12)), b=vn(p*.6-vec2(uTime*.3,-uTime*.2)); vec3 v=normalize(cameraPosition-vP); float fr=pow(1.-max(v.y,0.),3.);
-      vec3 c=mix(vec3(.06,.30,.30),vec3(.13,.46,.44),a*.7+b*.3); c=mix(c,vec3(.55,.70,.68),fr*.55); c+=smoothstep(.76,.84,a*.5+b*.5)*.16; 
+      vec3 c=mix(vec3(${deep}),vec3(${pale}),a*.7+b*.3); c=mix(c,vec3(${sky}),fr*.55); c+=smoothstep(.76,.84,a*.5+b*.5)*.16; 
       gl_FragColor=vec4(c,1.);${TAIL}}`,
 });
