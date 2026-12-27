@@ -239,6 +239,9 @@ export class ItemsView {
     this.pools = {}; this.live = new Map(); this.shields = new Map(); this.comets = new Map(); this.rings = []; this.frame = 0;
   }
 
+  /** The boxes belong to one track: make a new view when the map changes. */
+  dispose() { this.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); }
+
   // --- boxes
   _boxes() {
     const n = this.n = this.track.itemBoxes.length, pop = this.popAttr = new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage);

@@ -6,11 +6,13 @@ import { smooth, mod } from './util.js';
 const C = (r, g, b) => new THREE.Color(r, g, b), H = (h) => new THREE.Color(h);
 // hemi/sun intensities are physical units (Lambert divides by pi)
 const NIGHT = { top: H('#04081c'), hor: H('#1c2350'), low: H('#3a1d4e'), fog: H('#141a3c'), near: 45, far: 430, hs: H('#6f7fd0'), hg: H('#5a3350'), hi: 1.5, sun: H('#9fb2ff'), si: 0.75, stars: 1, cloud: 0 };
-const DAY = { top: H('#7fb0cf'), hor: H('#cfd9d2'), low: H('#c9d2c8'), fog: H('#c3cfc6'), near: 70, far: 760, hs: H('#d5e8ee'), hg: H('#6f7f4a'), hi: 1.75, sun: H('#fff0d2'), si: 3.1, stars: 0, cloud: 1 };
+const DAYLIGHT = { top: H('#7fb0cf'), hor: H('#cfd9d2'), low: H('#c9d2c8'), fog: H('#c3cfc6'), near: 70, far: 760, hs: H('#d5e8ee'), hg: H('#6f7f4a'), hi: 1.75, sun: H('#fff0d2'), si: 3.1, stars: 0, cloud: 1 };
 const TUN = { hs: H('#ffb469'), hg: H('#5a3416'), hi: 1.5, sun: H('#ffb070'), si: 0.35 };
 export const SUN_DIR = new THREE.Vector3(0.42, 0.78, -0.46).normalize();
 
-export function createEnvironment(scene, renderer, track) {
+/** air: overrides for the daytime look, e.g. clearer air on an open map. */
+export function createEnvironment(scene, renderer, track, air = {}) {
+  const DAY = { ...DAYLIGHT, ...air };
   const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1), sun = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(hemi, sun, sun.target); sun.position.copy(SUN_DIR).multiplyScalar(140);
   sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera, R = 60; sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 10; sc.far = 320;
@@ -36,19 +38,20 @@ export function createEnvironment(scene, renderer, track) {
       }` }));
   sky.frustumCulled = false; sky.renderOrder = -20; scene.add(sky);
 
-  const z = track.zones, L = track.length, len1 = mod(z.tunnel1.end - z.tunnel1.start, L), len2 = mod(z.tunnel2.end - z.tunnel2.start, L);
+  // maps without tunnels are in daylight all the way round
+  const z = track.zones, L = track.length, tunnels = !!z.tunnel1, len1 = tunnels ? mod(z.tunnel1.end - z.tunnel1.start, L) : 1, len2 = tunnels ? mod(z.tunnel2.end - z.tunnel2.start, L) : 1;
   const env = { day: 0, tunnel: 0, t1: -1, t2: -1 };
   const a = C(), b = C();
   const colour = (out, k, t, d) => { out.copy(NIGHT[k]).lerp(DAY[k], d); if (t && TUN[k]) out.lerp(TUN[k], t); };
   const num = (k, t, d) => { let v = NIGHT[k] + (DAY[k] - NIGHT[k]) * d; if (t && TUN[k] !== undefined) v += (TUN[k] - v) * t; return v; };
 
   function apply(s) {
-    s = mod(s, L); const t1 = mod(s - z.tunnel1.start, L) / len1, t2 = mod(s - z.tunnel2.start, L) / len2;
+    s = mod(s, L); const t1 = tunnels ? mod(s - z.tunnel1.start, L) / len1 : 2, t2 = tunnels ? mod(s - z.tunnel2.start, L) / len2 : 2;
     env.t1 = t1 <= 1 ? t1 : -1; env.t2 = t2 <= 1 ? t2 : -1;
     let day, tun = 0;
     if (t1 <= 1) { day = smooth(0.4, 0.75, t1); tun = smooth(0, 0.1, t1) * (1 - smooth(0.86, 1, t1)); }
     else if (t2 <= 1) { day = 1 - smooth(0.25, 0.6, t2); tun = smooth(0, 0.1, t2) * (1 - smooth(0.88, 1, t2)); }
-    else day = s > z.tunnel1.end && s < z.tunnel2.start ? 1 : 0;
+    else day = !tunnels || s > z.tunnel1.end && s < z.tunnel2.start ? 1 : 0;
     env.day = day; env.tunnel = tun;
     for (const k of ['top', 'hor', 'low']) colour(u[k].value, k, 0, day);
     u.stars.value = 1 - day; u.cloud.value = day;

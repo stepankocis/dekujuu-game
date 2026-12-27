@@ -1,4 +1,5 @@
 // All DOM: menus, lobby, HUD, results. No three, no game logic. Events out through on(), data in through show()/updateHud().
+import { MAPS, mapById } from './maps.js';
 import { PAINTS, ITEMS, DEFAULT_LAPS, POINTS, POINTS_JEEP_WRECK, POINTS_WRECK, MAX_HUMANS } from './config.js';
 
 const asset = (f) => new URL('../assets/' + f, import.meta.url).href;
@@ -115,7 +116,7 @@ export class UI {
       music: num(o.music, .6), sfx: num(o.sfx, .8), quality: ['low', 'high', 'auto'].includes(o.quality) ? o.quality : 'auto',
       touch: typeof o.touch === 'boolean' ? o.touch : matchMedia('(pointer: coarse)').matches, shake: typeof o.shake === 'boolean' ? o.shake : !this.reduced,
     };
-    this.race = { laps: LAPS.includes(s.race?.laps) ? s.race.laps : DEFAULT_LAPS, difficulty: [0, 1, 2].includes(s.race?.difficulty) ? s.race.difficulty : 1 };
+    this.race = { laps: LAPS.includes(s.race?.laps) ? s.race.laps : DEFAULT_LAPS, difficulty: [0, 1, 2].includes(s.race?.difficulty) ? s.race.difficulty : 1, map: mapById(s.race?.map).id };
   }
   _save() { try { localStorage.setItem('dekujuu-drift', JSON.stringify({ profile: this.profile, settings: this.settings, race: this.race })); } catch { /* private mode */ } }
   _theme() {
@@ -185,8 +186,22 @@ export class UI {
     set(value);
     const f = h('div.field', h('h2', label), row, hint && note); f.set = set; return f;
   }
+  /** The circuit from above, as a line. */
+  _lapLine(map) {
+    const p = map.points.map((q) => [q[0], q[1]]), lo = [0, 1].map((k) => Math.min(...p.map((q) => q[k]))), hi = [0, 1].map((k) => Math.max(...p.map((q) => q[k]))), k = Math.min(56 / (hi[0] - lo[0]), 30 / (hi[1] - lo[1]));
+    const at = ([x, z]) => `${(32 + (x - (lo[0] + hi[0]) / 2) * k).toFixed(1)} ${(18 + (z - (lo[1] + hi[1]) / 2) * k).toFixed(1)}`;
+    return h('i.lapline', { html: svg('0 0 64 36', `<path d="M${p.map(at).join('L')}Z" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"/>`) });
+  }
+  /** Links to the sources of the map, where the licence asks for a credit. */
+  _credit(map) { return (map.credits || []).flatMap(([text, href], i) => [i ? ' · ' : '', h('a.credit', { href, target: '_blank', rel: 'noopener' }, text)]).filter(Boolean); }
+  _mapField(onpick) {
+    const credit = h('p.hint'), show = (id) => credit.replaceChildren(...this._credit(mapById(id)));
+    const f = this._seg('Map', MAPS.map((m) => [m.id, [this._lapLine(m), m.name]]), this.race.map, (v) => { this.race.map = v; this._save(); show(v); onpick?.(); this.emit('map', v); }, (v) => mapById(v).blurb);
+    f.classList.add('maps'); f.append(credit); show(this.race.map); return f;
+  }
   _raceFields(onpick) {
     return [
+      this._mapField(onpick),
       this._seg('Laps', LAPS.map((l) => [l, l]), this.race.laps, (v) => { this.race.laps = v; this._save(); onpick?.(); }),
       this._seg('Traffic mood', LEVELS.map((l, i) => [i, l[0]]), this.race.difficulty, (v) => { this.race.difficulty = v; this._save(); onpick?.(); }, (v) => LEVELS[v][1]),
     ];
@@ -253,7 +268,7 @@ export class UI {
       let ok = false; try { await navigator.clipboard.writeText(link); ok = true; } catch { const t = h('textarea', { value: link, style: 'position:fixed;opacity:0' }); document.body.append(t); t.select(); try { ok = document.execCommand('copy'); } catch { /* no clipboard */ } t.remove(); copy.focus(); }
       copy.firstChild.textContent = ok ? 'Link copied' : 'Copy failed. Read out the code'; clearTimeout(this._ct); this._ct = setTimeout(() => { copy.firstChild.textContent = 'Copy invite link'; }, 2200);
     });
-    let ready = false, host = null, note, act, mood;
+    let ready = false, host = null, note, act, mood, credit;
     const build = (d) => {
       host = !!d.isHost; foot.textContent = side.textContent = '';
       note = h('p.hint');
@@ -261,7 +276,7 @@ export class UI {
         side.append(...this._raceFields(() => this.emit('options', { ...this.race })));
         act = this._btn('Start race', () => this.emit('startRace', { ...this.race }), 'main', { 'data-first': true });
       } else {
-        mood = h('p.lead'); side.append(mood);
+        mood = h('p.lead'); credit = h('p.hint'); side.append(mood, credit);
         act = this._btn('Ready', () => { ready = !ready; this.emit('ready', { ready }); paintReady(); }, 'main', { 'data-first': true, 'aria-pressed': 'false' });
       }
       foot.append(act, note);
@@ -279,7 +294,7 @@ export class UI {
       }
       const wait = ps.filter((p) => !p.isHost && !p.ready).length;
       if (host) note.textContent = ps.length < 2 ? 'Nobody else is here yet. The Jeep will keep you company.' : wait ? `${wait} ${wait > 1 ? 'drivers are' : 'driver is'} still getting ready.` : 'Everyone is ready.';
-      else { if (me && !!me.ready !== ready) ready = !!me.ready; paintReady(); note.textContent = ready ? 'Waiting for the host to start.' : ''; mood.textContent = d.laps ? `${d.laps} ${d.laps > 1 ? 'laps' : 'lap'}${LEVELS[d.difficulty] ? ', ' + LEVELS[d.difficulty][0].toLowerCase() : ''}. The host picks the race.` : 'The host picks the race.'; }
+      else { if (me && !!me.ready !== ready) ready = !!me.ready; paintReady(); note.textContent = ready ? 'Waiting for the host to start.' : ''; const map = d.map && mapById(d.map); credit.replaceChildren(...(map ? this._credit(map) : [])); mood.textContent = d.laps ? `${map ? map.name + ', ' : ''}${d.laps} ${d.laps > 1 ? 'laps' : 'lap'}${LEVELS[d.difficulty] ? ', ' + LEVELS[d.difficulty][0].toLowerCase() : ''}. The host picks the race.` : 'The host picks the race.'; }
     };
     const el = this._slab('Starting grid', h('div.cols',
       h('div', h('div.field.room', h('div.plate', h('small', 'Room code'), code), copy), h('div.field', h('h2', 'Drivers'), grid)),
@@ -525,7 +540,7 @@ export class UI {
     o.bg.width = W; o.bg.height = H; const g = o.bg.getContext('2d'); g.lineJoin = g.lineCap = 'round';
     const path = (f) => { g.beginPath(); let on = false; for (let i = 0; i <= t.count; i++) { const p = t.pts[i % t.count]; if (!f || f(p)) { const x = o.x + p.x * k, y = o.z + p.z * k; on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; } else on = false; } g.stroke(); };
     g.strokeStyle = INK; g.lineWidth = 13 * o.u; path();
-    const Z = { city: '#ff4fa8', tunnel1: '#8a86b8', jungle: '#5fd23c', cliff: '#ffd21f', tunnel2: '#8a86b8' };
+    const Z = t.map.colors;
     g.lineCap = 'butt'; g.lineWidth = 6.5 * o.u; for (const z in Z) { g.strokeStyle = Z[z]; path((p) => p.zone === z); }
     const p = t.pts[0]; g.strokeStyle = '#fff'; g.lineWidth = 3.5 * o.u; g.beginPath(); const x = o.x + p.x * k, y = o.z + p.z * k, q = 8 * o.u; g.moveTo(x - p.tz * q, y + p.tx * q); g.lineTo(x + p.tz * q, y - p.tx * q); g.stroke();
   }

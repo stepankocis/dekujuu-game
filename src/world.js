@@ -1,4 +1,4 @@
-// The whole circuit as scenery. Three groups are shown by where the camera is: night city, daytime jungle/cliff, and both (tunnels, ridge).
+// Scenery for the map that is being raced. Each map has a builder with the same interface; this file also holds the neon circuit's. Three groups are shown by where the camera is: night city, daytime jungle/cliff, and both (tunnels, ridge).
 import * as THREE from 'three';
 import { Geo, LightBake, roadFrame } from './world/util.js';
 import { U } from './world/materials.js';
@@ -8,10 +8,14 @@ import { Terrain, buildTerrain } from './world/terrain.js';
 import { buildRoad } from './world/road.js';
 import { buildCity, buildHalos } from './world/city.js';
 import { buildJungle } from './world/jungle.js';
+import { createBrezany } from './world/brezany.js';
 
-export function createWorld(scene, renderer, track, quality = 'high') {
+const BUILD = { neon: createNeon, brezany: createBrezany };
+export const createWorld = (scene, renderer, track, quality) => BUILD[track.map.id](scene, renderer, track, quality);
+
+function createNeon(scene, renderer, track, quality = 'high') {
   const root = new THREE.Group(), groups = { day: new THREE.Group(), night: new THREE.Group(), both: new THREE.Group() }; root.add(groups.day, groups.night, groups.both); scene.add(root);
-  const R = roadFrame(track); R.ramp = track.rampHeight;
+  const R = roadFrame(track);
   const envr = createEnvironment(scene, renderer, track), terra = new Terrain(track), bake = new LightBake();
   const detail = detailTexture(), signs = signAtlas(), decals = decalAtlas();
   // emissive geometry shares one atlas material, split along the road so it can be culled
@@ -40,6 +44,6 @@ export function createWorld(scene, renderer, track, quality = 'high') {
       envr.sun.castShadow = q !== 'low' && e.day > 0.02; return e;
     },
     setQuality,
-    dispose() { road.dispose(); city.dispose(); jungle.dispose(); ground.dispose(); envr.dispose(); scene.remove(root); },
+    dispose() { root.traverse((o) => o.geometry?.dispose()); for (const t of [detail, signs.tex, decals.tex]) t.dispose(); road.dispose(); city.dispose(); jungle.dispose(); ground.dispose(); envr.dispose(); scene.remove(root); },
   };
 }

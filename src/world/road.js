@@ -12,7 +12,11 @@ export function loft(g, R, ss, prof, { v = (s) => s / 7, ramps = false } = {}) {
     for (let k = 0; k < A.length - 1; k++) {
       const a = base(s0, A[k][0], A[k][1]), b = base(s0, A[k + 1][0], A[k + 1][1]), c = base(s1, B[k + 1][0], B[k + 1][1]), d = base(s1, B[k][0], B[k][1]);
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2];
-      let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.hypot(nx, ny, nz);
+      if (l < 1e-9) { // two corners in one place: use the diagonals. A zero normal would shade to NaN, which bloom smears into a black block.
+        const ex = c[0] - a[0], ey = c[1] - a[1], ez = c[2] - a[2], fx = d[0] - b[0], fy = d[1] - b[1], fz = d[2] - b[2]; nx = ey * fz - ez * fy; ny = ez * fx - ex * fz; nz = ex * fy - ey * fx; l = Math.hypot(nx, ny, nz); if (l < 1e-9) continue;
+      }
+      nx /= l; ny /= l; nz /= l;
       const U = (p) => p[3] ?? p[0] / 7, q = g.count;
       g.v(...a, nx, ny, nz, U(A[k]), v0, A[k][2]); g.v(...b, nx, ny, nz, U(A[k + 1]), v0, A[k + 1][2]);
       g.v(...c, nx, ny, nz, U(B[k + 1]), v1, B[k + 1][2]); g.v(...d, nx, ny, nz, U(B[k]), v1, B[k][2]);
@@ -28,6 +32,51 @@ export function spans(a, b, size, step = 2) {
 }
 
 const W = [1, 1, 1];
+// ------------------------------------------------------------------ pieces every map uses. [wu, wv] = a white spot in the sign atlas
+const DECAL = (map) => ({ map, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+/** Wedges with chevrons and a striped back. at(s) -> { day, group, glow: Geo for the lip markers }. Returns what to dispose. */
+export function buildRamps(track, R, decals, [wu, wv], at) {
+  const dm = new THREE.MeshBasicMaterial({ map: decals.tex, vertexColors: true });
+  for (const r of track.ramps) {
+    const { day, group, glow } = at(r.s), g = new Geo(), N = 8, uv = decals.uv[day ? 'rampDay' : 'rampNight'], st = decals.uv.stripe, k = day ? 0.95 : 0.8, c = [k, k, k];
+    for (let i = 0; i < N; i++) {
+      const s0 = r.s + r.len * i / N, s1 = r.s + r.len * (i + 1) / N - (i === N - 1 ? 0.02 : 0), w0 = R.sample(s0).hw, w1 = R.sample(s1).hw, v0 = uv[1] + (uv[3] - uv[1]) * i / N, v1 = uv[1] + (uv[3] - uv[1]) * (i + 1) / N;
+      g.quad(R.P(s0, -w0, 0.03), R.P(s0, w0, 0.03), R.P(s1, w1, 0.03), R.P(s1, -w1, 0.03), c, [uv[0], v0, uv[2], v1]);
+      for (const e of [-1, 1]) { const lo0 = R.P(s0, e * w0, -R.ramp(s0)), lo1 = R.P(s1, e * w1, -R.ramp(s1)), hi0 = R.P(s0, e * w0, 0.03), hi1 = R.P(s1, e * w1, 0.03); if (e > 0) g.quad(lo0, lo1, hi1, hi0, c, st); else g.quad(lo1, lo0, hi0, hi1, c, st); }
+    }
+    const s1 = r.s + r.len - 0.02, w = R.sample(s1).hw, h = R.ramp(s1); g.quad(R.P(s1, w, -h), R.P(s1, -w, -h), R.P(s1, -w, 0.03), R.P(s1, w, 0.03), c, st);
+    const m = new THREE.Mesh(g.build(), dm); m.matrixAutoUpdate = false; group.add(m);
+    for (const e of [-1, 1]) { // glowing lip markers
+      const q = R.P(s1, e * (w + 0.55), 0), k0 = glow.count; glow.box(q[0], q[1] - h, q[2], R.yaw(s1), 0.35, h + 1.8, 0.35, rgb('#ffc21f', day ? 1 : 1.7), ''); for (let i = k0; i < glow.count; i++) { glow.u[i * 2] = wu; glow.u[i * 2 + 1] = wv; }
+    }
+  }
+  return [dm];
+}
+/** Boost pads. groupAt(s) -> the group each one goes into. Returns their material. */
+export function buildPads(track, R, groupAt) {
+  const bm = boostMaterial();
+  for (const b of track.boostPads) {
+    const g = new Geo(); for (let i = 0; i < 4; i++) { const s0 = b.s - 3 + i * 1.5, s1 = s0 + 1.5; g.quad(R.P(s0, b.lateral - 2, 0.05), R.P(s0, b.lateral + 2, 0.05), R.P(s1, b.lateral + 2, 0.05), R.P(s1, b.lateral - 2, 0.05), W, [0, i / 4, 1, (i + 1) / 4]); }
+    const m = new THREE.Mesh(g.build(), bm); m.matrixAutoUpdate = false; groupAt(b.s).add(m);
+  }
+  return bm;
+}
+/** Chequered line and grid boxes; `decal` adds more to the same geometry. */
+export function startDecals(track, R, decals) {
+  const geo = new Geo(), decal = (s, len, uv, lat0, lat1, c = W) => geo.quad(R.P(s, lat0, 0.02), R.P(s, lat1, 0.02), R.P(s + len, lat1, 0.02), R.P(s + len, lat0, 0.02), c, uv);
+  decal(-1.3, 2.6, decals.uv.checker, -9, 9);
+  for (let i = 0; i < 8; i++) { const p = track.gridSlot(i), q = track.project(p.x, p.z); decal(q.s + 1.9, 1.2, decals.uv.grid, q.lateral - 1.5, q.lateral + 1.5); }
+  return { geo, decal };
+}
+/** Start gantry: posts and beam into `g`, banner and lamps into `n`. light(q) is called for some of the lamps. */
+export function buildGantry(R, signs, g, n, [wu, wv], light) {
+  const s = 0.2, yaw = R.yaw(s) + Math.PI, MET = rgb('#3a3d52');
+  for (const e of [-1, 1]) { const q = R.P(s, e * 11.4); g.box(q[0], q[1], q[2], yaw, 0.9, 9.6, 0.9, MET, ''); }
+  const c = R.P(s, 0, 7); g.box(c[0], c[1], c[2], yaw, 23.4, 2.5, 0.5, MET, '');
+  const b = signs.extra.banner.uv; for (const f of [1, -1]) { const y2 = f > 0 ? yaw : yaw + Math.PI, nx = Math.sin(y2) * 0.3, nz = Math.cos(y2) * 0.3, rx = Math.cos(y2) * 11.3, rz = -Math.sin(y2) * 11.3; n.quad([c[0] - rx + nx, c[1] + 0.12, c[2] - rz + nz], [c[0] + rx + nx, c[1] + 0.12, c[2] + rz + nz], [c[0] + rx + nx, c[1] + 2.36, c[2] + rz + nz], [c[0] - rx + nx, c[1] + 2.36, c[2] - rz + nz], [1.1, 1.1, 1.1], b); }
+  for (let i = -5; i <= 5; i++) { const q = R.P(s, i * 2, 6.7), k = n.count; n.box(q[0], q[1], q[2], yaw, 0.5, 0.3, 0.5, rgb('#fff2cc', 1.5), 't'); for (let j = k; j < n.count; j++) { n.u[j * 2] = wu; n.u[j * 2 + 1] = wv; } if (i % 2 === 0) light?.(q); }
+}
+
 export function buildRoad(ctx) {
   const { track, R, terra: T, groups, bake, detail, signs, neon, reflect, halo, decals } = ctx, L = track.length, z = track.zones, own = [];
   const tiles = Math.round(L / ROAD_TILE), rv = (s) => s / L * tiles;
@@ -117,41 +166,18 @@ export function buildRoad(ctx) {
     add(groups.both, cover, ctx.hillMat, { shadow: true });
   }
 
-  // ---- ramps: wedge with chevrons, striped back
-  const dm = new THREE.MeshBasicMaterial({ map: decals.tex, vertexColors: true }), dl = litMaterial({ map: decals.tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); own.push(dm, dl);
-  for (const r of track.ramps) {
-    const day = R.sample(r.s).zone !== 'city', g = new Geo(), N = 8, uv = decals.uv[day ? 'rampDay' : 'rampNight'], st = decals.uv.stripe, k = day ? 0.95 : 0.8, c = [k, k, k];
-    for (let i = 0; i < N; i++) {
-      const s0 = r.s + r.len * i / N, s1 = r.s + r.len * (i + 1) / N - (i === N - 1 ? 0.02 : 0), w0 = R.sample(s0).hw, w1 = R.sample(s1).hw, v0 = uv[1] + (uv[3] - uv[1]) * i / N, v1 = uv[1] + (uv[3] - uv[1]) * (i + 1) / N;
-      g.quad(R.P(s0, -w0, 0.03), R.P(s0, w0, 0.03), R.P(s1, w1, 0.03), R.P(s1, -w1, 0.03), c, [uv[0], v0, uv[2], v1]);
-      for (const e of [-1, 1]) { const lo0 = R.P(s0, e * w0, -R.ramp(s0)), lo1 = R.P(s1, e * w1, -R.ramp(s1)), hi0 = R.P(s0, e * w0, 0.03), hi1 = R.P(s1, e * w1, 0.03); if (e > 0) g.quad(lo0, lo1, hi1, hi0, c, st); else g.quad(lo1, lo0, hi0, hi1, c, st); }
-    }
-    const s1 = r.s + r.len - 0.02, w = R.sample(s1).hw, h = R.ramp(s1); g.quad(R.P(s1, w, -h), R.P(s1, -w, -h), R.P(s1, -w, 0.03), R.P(s1, w, 0.03), c, st);
-    const m = new THREE.Mesh(g.build(), dm); m.matrixAutoUpdate = false; (day ? groups.day : groups.night).add(m);
-    for (const e of [-1, 1]) { // glowing lip markers
-      const q = R.P(s1, e * (w + 0.55), 0), gg = day ? ctx.neonDay : neon.at(s1), k0 = gg.count; gg.box(q[0], q[1] - h, q[2], R.yaw(s1), 0.35, h + 1.8, 0.35, rgb('#ffc21f', day ? 1 : 1.7), ''); for (let i = k0; i < gg.count; i++) { gg.u[i * 2] = wu; gg.u[i * 2 + 1] = wvv; }
-    }
-  }
-  // ---- boost pads
-  const bm = boostMaterial(); own.push(bm);
-  for (const b of track.boostPads) {
-    const g = new Geo(); for (let i = 0; i < 4; i++) { const s0 = b.s - 3 + i * 1.5, s1 = s0 + 1.5; g.quad(R.P(s0, b.lateral - 2, 0.05), R.P(s0, b.lateral + 2, 0.05), R.P(s1, b.lateral + 2, 0.05), R.P(s1, b.lateral - 2, 0.05), W, [0, i / 4, 1, (i + 1) / 4]); }
-    const zn = R.sample(b.s).zone, m = new THREE.Mesh(g.build(), bm); m.matrixAutoUpdate = false; (zn === 'city' ? groups.night : zn[0] === 't' ? groups.both : groups.day).add(m);
-    if (zn === 'city') bake.add(...R.P(b.s, b.lateral, 1), rgb('#20d8ff'), 2.2, 9);
-  }
+  // ---- ramps, boost pads
+  own.push(...buildRamps(track, R, decals, [wu, wvv], (s) => { const day = R.sample(s).zone !== 'city'; return { day, group: day ? groups.day : groups.night, glow: day ? ctx.neonDay : neon.at(s) }; }));
+  const dl = litMaterial(DECAL(decals.tex)); own.push(dl);
+  own.push(buildPads(track, R, (s) => { const zn = R.sample(s).zone; return zn === 'city' ? groups.night : zn[0] === 't' ? groups.both : groups.day; }));
+  for (const b of track.boostPads) if (R.sample(b.s).zone === 'city') bake.add(...R.P(b.s, b.lateral, 1), rgb('#20d8ff'), 2.2, 9);
   // ---- painted decals
-  const dg = new Geo(), decal = (s, len, uv, lat0, lat1, c = W) => dg.quad(R.P(s, lat0, 0.02), R.P(s, lat1, 0.02), R.P(s + len, lat1, 0.02), R.P(s + len, lat0, 0.02), c, uv);
-  decal(-1.3, 2.6, decals.uv.checker, -9, 9);
-  for (let i = 0; i < 8; i++) { const p = track.gridSlot(i), q = track.project(p.x, p.z); decal(q.s + 1.9, 1.2, decals.uv.grid, q.lateral - 1.5, q.lateral + 1.5); }
+  const { geo: dg, decal } = startDecals(track, R, decals);
   for (const f of [0.07, 0.3, 0.44, 0.6, 0.73, 0.9]) decal(track.zoneAt('city', f), 2.8, decals.uv.zebra, -8.6, 8.6, [0.8, 0.8, 0.85]);
   ctx.later.push(() => add(groups.night, dg, dl, { order: -9.5, glow: true }));
 
   // ---- start gantry
-  { const s = 0.2, yaw = R.yaw(s) + Math.PI, g = new Geo(), n = neon.at(s), MET = rgb('#3a3d52');
-    for (const e of [-1, 1]) { const q = R.P(s, e * 11.4); g.box(q[0], q[1], q[2], yaw, 0.9, 9.6, 0.9, MET, ''); }
-    const c = R.P(s, 0, 7); g.box(c[0], c[1], c[2], yaw, 23.4, 2.5, 0.5, MET, '');
-    const b = signs.extra.banner.uv; for (const f of [1, -1]) { const y2 = f > 0 ? yaw : yaw + Math.PI, nx = Math.sin(y2) * 0.3, nz = Math.cos(y2) * 0.3, rx = Math.cos(y2) * 11.3, rz = -Math.sin(y2) * 11.3; n.quad([c[0] - rx + nx, c[1] + 0.12, c[2] - rz + nz], [c[0] + rx + nx, c[1] + 0.12, c[2] + rz + nz], [c[0] + rx + nx, c[1] + 2.36, c[2] + rz + nz], [c[0] - rx + nx, c[1] + 2.36, c[2] - rz + nz], [1.1, 1.1, 1.1], b); }
-    for (let i = -5; i <= 5; i++) { const q = R.P(s, i * 2, 6.7), k = n.count; n.box(q[0], q[1], q[2], yaw, 0.5, 0.3, 0.5, rgb('#fff2cc', 1.5), 't'); for (let j = k; j < n.count; j++) { n.u[j * 2] = wu; n.u[j * 2 + 1] = wvv; } if (i % 2 === 0) bake.add(q[0], q[1], q[2], rgb('#ffe9c0'), 5, 15); }
+  { const g = new Geo(); buildGantry(R, signs, g, neon.at(0.2), [wu, wvv], (q) => bake.add(q[0], q[1], q[2], rgb('#ffe9c0'), 5, 15));
     ctx.later.push(() => add(groups.night, g, ground, { glow: true })); }
 
   // ---- arrow boards on the outside of tight bends

@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PAINTS, ITEMS, VALLEY_Y, POINTS_JEEP_WRECK, POINTS_WRECK, MAX_HUMANS } from './config.js';
 import { createTrack } from './track.js';
+import { mapById } from './maps.js';
 import { createWorld } from './world.js';
 import { createKartModel } from './karts.js';
 import { Effects } from './effects.js';
@@ -27,13 +28,15 @@ const colorOf = (k) => (k.kind === 'jeep' ? '#ff5468' : k.kind === 'police' ? '#
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: false, stencil: false });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; renderer.autoClear = false;
-const scene = new THREE.Scene(), track = createTrack();
+const scene = new THREE.Scene();
 const ui = new UI(document.getElementById('ui')), input = new Input(document.body), audio = new GameAudio();
-ui.setTrack(track); ui.setItemIcons(Object.fromEntries(Object.keys(ITEMS).map((id) => [id, renderItemIcon(id, 128)])));
+if (params.has('map')) ui.race.map = mapById(params.get('map')).id;     // a link can name the map
+let track = createTrack(ui.race.map); ui.setTrack(track); ui.setItemIcons(Object.fromEntries(Object.keys(ITEMS).map((id) => [id, renderItemIcon(id, 128)])));
 smokeFaceReady.then((ok) => { if (ok) ui.setItemIcons({ smoke: renderItemIcon('smoke', 128) }); });   // drawn again once its picture is here
 
 let level = 'high', scale = 1;                                    // level: scenery + bloom; scale: resolution
-const world = createWorld(scene, renderer, track, level), fx = new Effects(scene), view = new ItemsView(scene, track, fx);
+let world = createWorld(scene, renderer, track, level);
+const fx = new Effects(scene); let view = new ItemsView(scene, track, fx);
 const cam = new ChaseCamera(track), wreckCam = new WreckCam(track);
 let composer, bloom, pipTarget, pipOut = new OutputPass();
 function buildPipeline() {
@@ -82,7 +85,7 @@ function render(pip) {
 
 // ------------------------------------------------------------------ race life cycle
 const models = new Map();
-let race = null, net = null, mode = 'menu', paused = false, solo = null, lobby = { laps: 3, difficulty: 1 }, now = 0, finishAt = null, wrongT = 0, tvT = 0, tvK = null, lastRace = null, posT = 0, clampT = 0, shownRank = 0;
+let race = null, net = null, mode = 'menu', paused = false, solo = null, lobby = { laps: 3, difficulty: 1, map: null }, now = 0, finishAt = null, wrongT = 0, tvT = 0, tvK = null, lastRace = null, posT = 0, clampT = 0, shownRank = 0;
 
 function clearRace() { for (const m of models.values()) { scene.remove(m.group); m.dispose(); } models.clear(); fx.reset(); race?.items.reset(); wreckCam.stop(); ui.setWreckCam(null); race = null; }
 function begin(opts) {
@@ -90,16 +93,25 @@ function begin(opts) {
   for (const k of race.karts) { const m = createKartModel(k.kind, k.paint); scene.add(m.group); models.set(k.id, m); }
   cam.snap(); cam.mode = ''; cam.t = 0; finishAt = null; paused = false; wrongT = 0; shownRank = 0; race.items.reset(); watch.hold = 2;
 }
+/** Swap the road, its scenery and its item boxes. Ends the race that is on. */
+function useMap(id) {
+  const map = mapById(id); if (map === track.map) return;
+  clearRace(); view.dispose(); world.dispose(); track = createTrack(map.id); ui.setTrack(track);
+  world = createWorld(scene, renderer, track, level); view = new ItemsView(scene, track, fx); cam.track = wreckCam.track = track;
+}
+const wantedMap = () => (net && !net.isHost ? lobby.map : ui.race.map);
+function showMap() { if (mode === 'menu' && mapById(wantedMap()) !== track.map) demo(); }   // behind the menus
 const wall = () => performance.now() / 1000;
 let soloOff = 0; const soloClock = () => wall() - soloOff;           // stops while paused
 function demo() {
+  useMap(wantedMap()); const [zone, f] = track.map.demo;
   const roster = makeRoster(PAINTS.slice(0, 4).map((p, i) => ({ owner: 'x' + i, name: p.name, paint: i })));
   begin({ roster, startAt: wall() - 1, clock: wall, demo: true, difficulty: 2 }); mode = 'menu'; tvT = 0;
-  race.karts.forEach((k, i) => { const g = track.place(track.zoneAt('city', 0.1) + 60 - i * 7, i % 2 ? 3 : -3); Object.assign(k, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: Math.sin(g.yaw) * 25, vz: Math.cos(g.yaw) * 25 }); const p = track.project(g.x, g.z); k.s = k.prevS = p.s; k.lateral = p.lateral; k.progress = p.s + track.length; k.lap = 1; k._exitS = p.s; k.groundY = g.y; });
+  race.karts.forEach((k, i) => { const g = track.place(track.zoneAt(zone, f) - i * 7, i % 2 ? 3 : -3); Object.assign(k, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: Math.sin(g.yaw) * 25, vz: Math.cos(g.yaw) * 25 }); const p = track.project(g.x, g.z); k.s = k.prevS = p.s; k.lateral = p.lateral; k.progress = p.s + track.length; k.lap = 1; k._exitS = p.s; k.groundY = g.y; });
   audio.zone(null); audio.music('menu');
 }
 function startSolo(o) {
-  solo = o; soloOff = 0; begin({ roster: makeRoster([{ owner: 'me', name: o.name, paint: o.paint }]), laps: o.laps, difficulty: o.difficulty, startAt: soloClock() + COUNTDOWN + 1.2, clock: soloClock });
+  solo = o; soloOff = 0; useMap(o.map); begin({ roster: makeRoster([{ owner: 'me', name: o.name, paint: o.paint }]), laps: o.laps, difficulty: o.difficulty, startAt: soloClock() + COUNTDOWN + 1.2, clock: soloClock });
   enterRace();
 }
 function enterRace() { mode = 'race'; input.reset(); ui.show('hud'); audio.stopAll(); audio.music('race'); ui.banner(race.laps === 1 ? 'One lap' : `${race.laps} laps`, 'Finish high. Wreck the Jeep.', 'info', 1500); }
@@ -116,7 +128,7 @@ function connect() {
   n.on('state', (from, d) => { if (n === net) race?.state(from, d); });
   n.on('msg', (from, m) => {
     if (n !== net) return; const host = from === n.hostId;
-    if (m.t === 'options' && host) { lobby = { laps: clamp(m.laps | 0, 1, 9), difficulty: clamp(m.difficulty | 0, 0, 2) }; if (mode === 'menu') showLobby(); }
+    if (m.t === 'options' && host) { lobby = { laps: clamp(m.laps | 0, 1, 9), difficulty: clamp(m.difficulty | 0, 0, 2), map: mapById(m.map).id }; if (mode === 'menu') { showLobby(); showMap(); } }
     else if (m.t === 'start' && host) startOnline(m);
     else if (m.t === 'results' && host) { if (mode === 'race' && Array.isArray(m.rows)) onEvent({ t: 'results', rows: m.rows.slice(0, 8) }); }
     else if (m.t === 'lobby' && host) { if (mode !== 'menu') demo(); n.setProfile({ ready: false }); ui.show('lobby', lobbyData()); }
@@ -129,20 +141,21 @@ const lobbyData = () => ({ code: net.code, link: `${location.origin}${location.p
 function showLobby() { if (net?.code && net.myId != null && (ui.screen === 'lobby' || ui.screen === 'online')) ui.show('lobby', lobbyData()); }
 function startOnline(m) {
   if (!Array.isArray(m.roster) || m.roster.length > 8 || !m.roster.some((r) => r.owner === net.myId)) return;
-  begin({ roster: m.roster, laps: clamp(m.laps | 0, 1, 9), difficulty: clamp(m.difficulty | 0, 0, 2), startAt: m.at, clock: () => net ? net.hostTime() : wall(), net, myOwner: net.myId }); enterRace();
+  useMap(m.map); begin({ roster: m.roster, laps: clamp(m.laps | 0, 1, 9), difficulty: clamp(m.difficulty | 0, 0, 2), startAt: m.at, clock: () => net ? net.hostTime() : wall(), net, myOwner: net.myId }); enterRace();
 }
 
 ui.on('host', async (p) => { const n = connect(); try { n.setProfile({ paint: p.paint }); await n.host(p.name); if (n !== net) return; n.setProfile({ paint: p.paint }); lobby = { ...ui.race }; ui.show('lobby', lobbyData()); audio.play('join'); } catch (e) { if (n === net) { net = null; ui.show('online', { error: FRIENDLY(e) }); } } });
 ui.on('join', async (p) => { const n = connect(); try { n.setProfile({ paint: p.paint }); await n.join(p.code, p.name); if (n !== net) return; ui.show('lobby', lobbyData()); audio.play('join'); } catch (e) { if (n === net) { net = null; ui.show('online', { code: p.code, error: FRIENDLY(e) }); } } });
 ui.on('profile', (p) => net?.myId != null && net.setProfile({ name: p.name, paint: p.paint }));
 ui.on('ready', ({ ready }) => net?.setProfile({ ready }));
-ui.on('options', (o) => { lobby = { laps: o.laps, difficulty: o.difficulty }; if (net?.isHost) net.send({ t: 'options', ...lobby }); });
+ui.on('options', (o) => { lobby = { laps: o.laps, difficulty: o.difficulty, map: o.map }; if (net?.isHost) net.send({ t: 'options', ...lobby }); });
+ui.on('map', () => setTimeout(showMap, 60));                       // building it blocks for a moment: let the button light up first
 ui.on('startRace', (o) => {
-  if (!net?.isHost) return; lobby = { laps: o.laps, difficulty: o.difficulty }; net.hostLocked = true;
+  if (!net?.isHost) return; lobby = { laps: o.laps, difficulty: o.difficulty, map: o.map }; net.hostLocked = true;
   const m = { t: 'start', ...lobby, at: net.hostTime() + COUNTDOWN + 1.4, roster: makeRoster(net.players.slice(0, MAX_HUMANS).map((p) => ({ owner: p.id, name: p.name, paint: p.paint }))) };
   net.send(m); startOnline(m);
 });
-ui.on('leave', () => { leaveNet(); });
+ui.on('leave', () => { leaveNet(); showMap(); });
 let afterRecap = null;                                             // the film plays once, before the very first solo race
 ui.on('solo', (o) => {
   audio.unlock(); let seen = params.has('debug'); try { seen ||= !!localStorage.getItem('dekujuu-seen'); localStorage.setItem('dekujuu-seen', '1'); } catch { seen = true; }
@@ -281,7 +294,7 @@ function frame() {
   const live = mode === 'race' && !stop;
   if (live) {
     updateHud(dt); updateTags(); ui.setWreckCam(wreckCam.on ? true : null, wreckCam.kart?.kind === 'jeep' ? 'Jeep cam' : 'Crash cam');
-    audio.zone(track.sample(cam.s).zone);
+    const zone = track.sample(cam.s).zone; audio.zone(track.map.sound[zone] || zone);
     for (const k of race.karts) { if (k.wreckT > 0) continue; const own = k === me, a = own ? null : at(k.x, k.y, k.z); audio.engine(k.id, { own, kind: k.kind, speed: Math.abs(k.speed), throttle: k.local ? k.input?.throttle || 0 : 0.8, boost: k.boostT > 0, drift: !!k.drift, dist: own ? 0 : a.dist, pan: own ? 0 : a.pan }); }
   }
   render(live && wreckCam.on);
@@ -291,5 +304,5 @@ function frame() {
 applySettings(ui.settings); demo();
 const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 ui.show(room ? 'online' : 'title', room ? { code: room } : {});
-if (params.has('debug')) window.game = { put(k, s, lat, v = 32) { const g = track.place(s, lat); Object.assign(k, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: Math.sin(g.yaw) * v, vz: Math.cos(g.yaw) * v, vy: 0, falling: false, wreckT: 0, grounded: true, spinT: 0, groundY: g.y }); k.progress += track.delta(k.s, s); k.s = k.prevS = s; k.lateral = lat; }, get race() { return race; }, get net() { return net; }, ui, cam, world, renderer, track, audio, wreckCam, startSolo, fx, set quality(v) { watch.auto = false; setLevel(v); } };
+if (params.has('debug')) window.game = { put(k, s, lat, v = 32) { const g = track.place(s, lat); Object.assign(k, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: Math.sin(g.yaw) * v, vz: Math.cos(g.yaw) * v, vy: 0, falling: false, wreckT: 0, grounded: true, spinT: 0, groundY: g.y }); k.progress += track.delta(k.s, s); k.s = k.prevS = s; k.lateral = lat; }, get race() { return race; }, get net() { return net; }, get world() { return world; }, get track() { return track; }, ui, cam, renderer, audio, wreckCam, startSolo, fx, set quality(v) { watch.auto = false; setLevel(v); } };
 requestAnimationFrame(frame);

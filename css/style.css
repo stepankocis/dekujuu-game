@@ -204,6 +204,9 @@ input.text {
 }
 .seg button span { display: block; transform: skewX(10deg); }
 .seg [aria-checked=true] { color: #fff; background: var(--dye-bg); }
+.maps .seg button { padding-block: .35rem .4rem; }
+.lapline { display: block; height: 2.1rem; margin-bottom: .1rem; } .lapline svg { height: 100%; width: auto; }
+.credit { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
 @media (hover: hover) { .seg [aria-checked=false]:hover, .paints [aria-checked=false]:hover { background-color: #3a339a; } }
 
 .paints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
@@ -581,7 +584,7 @@ body > .boot-note, noscript .boot-note { position: fixed; z-index: 11; left: 0; 
   .plate { padding-inline: 1.5rem; } .plate::before { left: .6rem; } .plate::after { right: .6rem; } .plate strong { font-size: 1.9rem; } .room .btn { max-width: 9rem; padding-inline: .8rem; }
 
   .s-solo .body { grid-template-columns: 1fr 1.15fr; }
-  .s-solo .field:nth-child(2) { grid-column: 2; grid-row: 1 / 4; }
+  .s-solo .field:nth-child(2) { grid-column: 2; grid-row: 1 / 5; }
   .s-online .body { grid-template-columns: 1fr 1.15fr; }
   .s-online .duo, .s-online .err { grid-column: 1 / -1; }
   .s-settings .body { grid-template-columns: 1fr 1fr; align-items: start; }

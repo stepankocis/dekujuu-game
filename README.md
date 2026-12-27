@@ -3,8 +3,14 @@
 He took your brakes. Take him off the cliff.
 
 A 3D kart racer that runs in the browser, solo or online with up to six drivers. You are the purple-haired
-driver from the film. Race from the neon city through the tunnel, the jungle and along the cliff road, and get your
-own back on the Jeep: ram him, hit him with items, or shove him over the edge.
+driver from the film. Get your own back on the Jeep: ram him, hit him with items, or shove him over the edge.
+
+Two maps, picked before the race:
+
+- **Neon Cliff**: from the neon city through the tunnel, the jungle and along the cliff road.
+- **Dolní Břežany**: a real village near Prague at its real size, built from map data and an aerial photo. The square,
+  the chateau, the ELI and HiLASE laser labs, the mill pond, the edge of the Břežany valley, a barley field and the back
+  streets. The road is wider than in real life, the valley deeper, and it has lost its railing.
 
 ## Play
 
@@ -39,6 +45,20 @@ there. To add your own server, set `window.DEKUJUU_ICE` (one `RTCIceServer` or a
 ## Development
 
 `npm test` runs the logic tests (Node 22+). `docs/ARCHITECTURE.md` describes the modules. Add `?debug` to the URL for
-`window.game`, and `?local=1` to play between two tabs of one browser without a network.
+`window.game`, `?map=brezany` to start on a map, and `?local=1` to play between two tabs of one browser without a network.
+
+`node tools/brezany-map.mjs` rebuilds the village (`src/maps/brezany-data.js`, `assets/brezany*.webp`) from the sources
+below; it needs a network connection and ImageMagick. The lap itself is a list of street names at the top of that file.
+The game never contacts those servers.
+
+## Credits
 
 Libraries, included in `vendor/`: [three.js](https://threejs.org) and [PeerJS](https://peerjs.com) (both MIT).
+
+Dolní Břežany:
+
+- Streets, buildings and land use: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database
+  License. `src/maps/brezany-data.js` is a database derived from it and is under the same licence.
+- Aerial photo: Ortofoto ČR, © [ČÚZK](https://geoportal.cuzk.gov.cz/), downloaded in December 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Changes: cropped, haze removed, buildings painted out, recoloured in the game. Roof colours and tree positions are read from it.
+- Heights: EU-DEM v1.1, produced using Copernicus data and information funded by the European Union.
