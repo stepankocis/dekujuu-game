@@ -9,7 +9,8 @@ import { createTrack } from './track.js';
 import { createWorld } from './world.js';
 import { createKartModel } from './karts.js';
 import { Effects } from './effects.js';
-import { ItemsView, renderItemIcon } from './itemsView.js';
+import { ItemsView, renderItemIcon, smokeFaceReady } from './itemsView.js';
+import { TUNE } from './physics.js';
 import { GameAudio } from './audio.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
@@ -29,6 +30,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene(), track = createTrack();
 const ui = new UI(document.getElementById('ui')), input = new Input(document.body), audio = new GameAudio();
 ui.setTrack(track); ui.setItemIcons(Object.fromEntries(Object.keys(ITEMS).map((id) => [id, renderItemIcon(id, 128)])));
+smokeFaceReady.then((ok) => { if (ok) ui.setItemIcons({ smoke: renderItemIcon('smoke', 128) }); });   // drawn again once its picture is here
 
 let level = 'high', scale = 1;                                    // level: scenery + bloom; scale: resolution
 const world = createWorld(scene, renderer, track, level), fx = new Effects(scene), view = new ItemsView(scene, track, fx);
@@ -253,7 +255,7 @@ function updateHud(dt) {
     driftLevel: me.driftLevel, driftCharge: me.driftCharge, boost: me.boostT > 0 ? 1 : 0, points: me.jeepWrecks * POINTS_JEEP_WRECK + me.wrecks * POINTS_WRECK + (me.finished ? scoreOf(me) - me.jeepWrecks * POINTS_JEEP_WRECK - me.wrecks * POINTS_WRECK : 0),
     jeep: { armor: j.wreckT > 0 || j.falling ? 0 : j.armor, dist, wrecked: j.wreckT > 0 || j.falling, wrecksByMe: me.jeepWrecks, targetId: near && dist < 0 && dist > -14 ? me.id : null },
     karts: race.karts.map((k) => ({ id: k.id, x: k.x, z: k.z, kind: k.kind, color: colorOf(k), me: k === me })),
-    wrongWay: wrongT > 0.9, warningCliff: warn, paint: me.paintT > 0 ? me.paintT / 4 : 0, ping: net && !net.isHost ? net.players.find((q) => q.id === net.myId)?.ping : null, spectating: me.finished && !race.over && !!net,
+    wrongWay: wrongT > 0.9, warningCliff: warn, paint: me.paintT > 0 ? me.paintT / 4 : 0, smoke: me.smokeT > 0 ? me.smokeT / TUNE.smoke : 0, ping: net && !net.isHost ? net.players.find((q) => q.id === net.myId)?.ping : null, spectating: me.finished && !race.over && !!net,
   });
 }
 // A hidden tab gets no frames. Online the others still need this computer's karts, so a worker keeps the race ticking.

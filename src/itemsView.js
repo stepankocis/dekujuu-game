@@ -2,7 +2,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINTS } from './config.js';
-import { HORN_RADIUS, OIL_LIFE, OIL_RADIUS, PAINT_FLIGHT, PAINT_PUDDLE } from './items.js';
+import { HORN_RADIUS, OIL_LIFE, OIL_RADIUS, PAINT_FLIGHT, PAINT_PUDDLE, SMOKE_RADIUS, SMOKE_TIME } from './items.js';
+
+/** The face on the smoke bomb. Any square picture with a transparent background works. Without it the bomb is just plain. */
+const smokeFace = new Image(); smokeFace.src = new URL('../assets/smoke-face.webp', import.meta.url).href;
+export const smokeFaceReady = smokeFace.decode().then(() => true, () => false);
 
 const DYE = PAINTS[0].colors;
 const V = (...a) => new THREE.Vector3(...a);
@@ -193,6 +197,19 @@ function clampGeometry() {
   for (const x of [0.62, -0.62]) p.push(part(new THREE.BoxGeometry(0.24, 0.3, 0.8), '#ff7a1a', at(x, -0.58, 0, 0, 0, x * 1.2)));
   return merge(...p);
 }
+const SMOKE_BOMB_R = 1.05;
+/** Dark round bomb with a fuse. The face stickers go on separately. */
+function smokeBombGeometry() {
+  const R = SMOKE_BOMB_R, fuse = new THREE.QuadraticBezierCurve3(V(0, R + 0.16, 0), V(0.04, R + 0.5, 0), V(0.34, R + 0.52, 0));
+  return merge(part(new THREE.SphereGeometry(R, 32, 22), '#43367a'), part(new THREE.CylinderGeometry(0.25, 0.3, 0.24, 18), '#aab4d0', at(0, R + 0.03, 0)),
+    part(new THREE.TubeGeometry(fuse, 10, 0.05, 7), '#ffe0a8'), part(new THREE.SphereGeometry(0.11, 10, 8), '#ff7a1a', at(0.34, R + 0.52, 0)));
+}
+/** Cap of the bomb around +Z with the picture projected straight on, so the face is not stretched. */
+function stickerGeometry() {
+  const r = SMOKE_BOMB_R * 1.012, a = 1.2, g = new THREE.SphereGeometry(r, 32, 14, 0, Math.PI * 2, 0, a).rotateX(Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv, w = 2 * r * Math.sin(a);
+  for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 + p.getX(i) / w, 0.5 + p.getY(i) / w);
+  return g;
+}
 /** Bow wave of flames round a kart with No Brakes: closed at the nose, open at the tail. */
 const cometGeometry = () => new THREE.LatheGeometry([[0.01, 2.6], [0.7, 2.45], [1.25, 2.0], [1.6, 1.2], [1.75, 0.1], [1.7, -1.4], [1.5, -2.8], [1.2, -3.8]].map(([x, y]) => new THREE.Vector2(x, y)), 32).rotateX(Math.PI / 2);
 /** Flat irregular puddle in the XZ plane. uv.x = 0 at the middle, 1 at the rim. */
@@ -210,7 +227,7 @@ function blobGeometry(radius, spikes, amp, drops, seed) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   return g;
 }
-const SHARD_N = 160;
+const SHARD_N = 160, SMOKE_COLORS = ['#ffffff', '#efe9f7', '#d9d0ea'];
 
 export class ItemsView {
   constructor(scene, track, fx) {
@@ -298,7 +315,7 @@ export class ItemsView {
     const flat = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
     const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide };
     this.geo = {
-      wrench: wrenchGeometry(), drone: droneGeometry(), clamp: clampGeometry(), comet: cometGeometry(), rotor: new THREE.CircleGeometry(1.15, 24).rotateX(-Math.PI / 2), oil: [11, 47, 93].map((s) => blobGeometry(OIL_RADIUS + 0.7, 5, 0.55, 4, s)), splat: [5, 77, 131].map((s) => blobGeometry(5.6, 9, 1, 9, s)),
+      wrench: wrenchGeometry(), drone: droneGeometry(), clamp: clampGeometry(), comet: cometGeometry(), smoke: smokeBombGeometry(), sticker: stickerGeometry(), rotor: new THREE.CircleGeometry(1.15, 24).rotateX(-Math.PI / 2), oil: [11, 47, 93].map((s) => blobGeometry(OIL_RADIUS + 0.7, 5, 0.55, 4, s)), splat: [5, 77, 131].map((s) => blobGeometry(5.6, 9, 1, 9, s)),
       disc: new THREE.CircleGeometry(1, 32), prop: new THREE.CircleGeometry(0.44, 20).rotateX(-Math.PI / 2), ball: new THREE.SphereGeometry(0.62, 24, 16),
       neck: merge(part(new THREE.CylinderGeometry(0.2, 0.26, 0.2, 14), '#ffffff', at(0, 0.66, 0)), part(new THREE.TorusGeometry(0.2, 0.05, 6, 16, Math.PI), '#ffd9a0', at(0, 0.76, 0)), part(new THREE.TorusGeometry(0.63, 0.05, 6, 32), '#ffffff', at(0, 0, 0, Math.PI / 2))),
       light: new THREE.BoxGeometry(0.27, 0.15, 0.22), eye: new THREE.SphereGeometry(0.15, 12, 8),
@@ -313,6 +330,9 @@ export class ItemsView {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
     this.mat.glow = new THREE.CanvasTexture(cv);
+    const face = new THREE.Texture(smokeFace); face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 4;
+    const sticker = this.mat.sticker = new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: '#ffffff', emissiveIntensity: 0.6, roughness: 0.55, transparent: true, visible: false });
+    smokeFaceReady.then((ok) => { if (ok) { face.needsUpdate = true; sticker.visible = true; } });
   }
 
   _make(kind) {
@@ -337,6 +357,9 @@ export class ItemsView {
     } else if (kind === 'oil') { o.flat = mesh(G.oil[0], M.oil()); o.flat.renderOrder = 1; } else if (kind === 'paint') {
       o.bomb = new THREE.Group(); g.add(o.bomb); mesh(G.ball, M.bomb, o.bomb); mesh(G.neck, M.chrome, o.bomb);
       o.flat = mesh(G.splat[0], M.splat()); o.flat.renderOrder = 1;
+    } else if (kind === 'smoke') {
+      o.bomb = new THREE.Group(); g.add(o.bomb); mesh(G.smoke, M.paint, o.bomb).castShadow = true;
+      mesh(G.sticker, M.sticker, o.bomb); mesh(G.sticker, M.sticker, o.bomb).rotation.y = Math.PI;    // looks both ways along the road
     } else if (kind === 'ring') { o.waves = [0, 1, 2].map(() => { const m = mesh(G.ring, M.ring()); m.renderOrder = 5; return m; }); } else if (kind === 'bubble') { o.ball = mesh(G.bubble, M.bubble()); o.ball.renderOrder = 6; }
     this.root.add(g);
     return o;
@@ -356,7 +379,7 @@ export class ItemsView {
       const set = e.item === 'oil' ? this.geo.oil : this.geo.splat; o.flat.geometry = set[(e.seed || 0) % set.length];
       o.turn = (e.seed || 0) % 6; o.flat.visible = e.item === 'oil'; if (o.flat.visible) this._lay(o, e);
     }
-    if (o.bomb) o.bomb.visible = true;
+    if (o.bomb) { o.bomb.visible = true; o.puff = 0; }
     return o;
   }
   _lay(o, e) {
@@ -378,7 +401,8 @@ export class ItemsView {
     } else if (e.item === 'oil') {
       const u = Math.min(1, e.t / 0.35), k = (1 - (1 - u) ** 3) * Math.min(1, (OIL_LIFE - e.t) / 0.8);
       o.flat.scale.set(Math.max(0.01, k), 1, Math.max(0.01, k));
-    } else if (e.item === 'paint') {
+    } else if (e.item === 'smoke') this._updateSmoke(o, e, dt);
+    else if (e.item === 'paint') {
       if (e.landed && !o.landed) {
         o.landed = true; o.bomb.visible = false; o.flat.visible = true; this._lay(o, e); this._burst(e.x, e.y + 0.4, e.z, 40, 13);
         this.fx?.paintSplat?.(e.x, e.y, e.z, DYE);
@@ -387,6 +411,28 @@ export class ItemsView {
       const t = e.t - PAINT_FLIGHT, k = 1 - Math.pow(2, -14 * t);
       o.flat.scale.set(0.15 + 0.85 * k, 1, 0.15 + 0.85 * k); o.flat.material.uniforms.uFade.value = Math.min(1, (PAINT_PUDDLE - t) / 1.2);
     }
+  }
+
+  /** The bomb stays where it fell, face up the road, and pours out smoke until just before the cloud ends. */
+  _updateSmoke(o, e, dt) {
+    const g = o.group, b = o.bomb, fx = this.fx, t = e.t - PAINT_FLIGHT; g.rotation.set(0, e.yaw, 0); o.puff -= dt;
+    if (!e.landed) {
+      g.position.set(e.x, e.y, e.z); b.scale.setScalar(1); b.rotation.set(Math.sin(e.t * 8) * 0.3, Math.sin(e.t * 6) * 0.35, Math.sin(e.t * 10) * 0.35);
+      if (o.puff <= 0) { o.puff = 0.03; fx?.smoke?.(e.x, e.y + 1.2, e.z, { size: 0.6, life: 0.6, alpha: 0.5, color: SMOKE_COLORS[0] }); }
+      return;
+    }
+    if (!o.landed) {
+      o.landed = true; o.puff = 0; fx?.shockwave?.(e.x, e.y + 0.2, e.z, SMOKE_RADIUS, SMOKE_COLORS[0]);
+      for (let i = 0; i < 22; i++) { const a = i * 2.4, v = 5 + (i % 5) * 2.4; fx?.smoke?.(e.x, e.y + 0.8, e.z, { size: 3.6, life: 2, alpha: 1, vx: Math.cos(a) * v, vy: 1.2, vz: Math.sin(a) * v, color: SMOKE_COLORS[i % 3] }); }
+    }
+    const left = SMOKE_TIME - t, k = Math.min(1, left / 0.5);
+    g.position.set(e.x, e.y + SMOKE_BOMB_R * k, e.z); b.rotation.set(0, Math.sin(t * 5) * 0.12, Math.sin(t * 7) * 0.12 * k); b.scale.setScalar(Math.max(0.01, k * (1 + 0.05 * Math.sin(t * 22))));
+    for (let n = 0; o.puff <= 0 && n < 6; n++) {
+      o.puff += 0.02; if (left < 1.5) continue;
+      const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * (SMOKE_RADIUS - 2.5);
+      fx?.smoke?.(e.x + Math.cos(a) * r, e.y - 0.8 + Math.random() * 2.6, e.z + Math.sin(a) * r, { size: 4, life: 2, alpha: 1, vy: 0.3, rise: 0.3, color: SMOKE_COLORS[(Math.random() * 3) | 0] });
+    }
+    o.puff = Math.max(o.puff, -0.02);
   }
 
   /** Something vanished before its time: it hit somebody (or ran out of bounces). */
@@ -567,5 +613,12 @@ const ICONS = {
     shape(c, 'M22 66 L40 78 L32 92 L14 80Z', '#ff7a1a'); shape(c, 'M78 66 L60 78 L68 92 L86 80Z', '#ff7a1a');
     shape(c, 'M41 26 H59 L72 39 V57 L59 70 H41 L28 57 V39Z', lin(c, 0, 26, 0, 70, '#ff6b7c', '#e01636', '#a00d26'));
     shape(c, rrect(34, 42, 32, 12, 3), '#fff', 0); shine(c, 'M25 32 Q32 21 44 18', 4.5);
+  },
+  smoke(c) {
+    shape(c, 'M20 92 C4 92 2 74 15 71 C14 60 30 56 36 65 H64 C70 56 86 60 85 71 C98 74 96 92 80 92Z', lin(c, 0, 58, 0, 92, '#ffffff', '#bcb3d0'));
+    shape(c, 'M58 16 Q64 4 78 8', 'transparent', 10); c.strokeStyle = '#ffe0a8'; c.lineWidth = 4; c.stroke(new Path2D('M58 16 Q64 4 78 8')); shape(c, circle(80, 9, 5), '#ff7a1a', 6);
+    shape(c, rrect(41, 9, 20, 13, 3), lin(c, 41, 0, 61, 0, '#7a849b', '#ffffff', '#8d97ad'), 8);
+    shape(c, circle(50, 50, 33), rad(c, 40, 36, 48, '#6d5fae', '#2f2558', '#140d2c'));
+    if (smokeFace.naturalWidth) c.drawImage(smokeFace, 13, 13, 74, 74); else shine(c, 'M27 47 Q28 34 39 27', 6);
   },
 };

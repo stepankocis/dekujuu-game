@@ -422,7 +422,7 @@ export class UI {
   _buildHud() {
     const E = this.E = {}; const e = (k, sel, ...a) => (E[k] = h(sel, ...a));
     this.hud = h('div.hud', { hidden: true },
-      e('lines', 'div.h-lines', h('i')), e('splat', 'canvas.h-splat'), e('flash', 'div.h-flash'), e('tags', 'div.h-tags'),
+      e('lines', 'div.h-lines', h('i')), e('splat', 'canvas.h-splat'), e('flash', 'div.h-flash'), e('tags', 'div.h-tags'), e('smoke', 'div.h-smoke', h('i')),
       h('div.h-pos', h('div.rank', e('rank', 'b', '1'), h('span', e('ord', 'i', 'st'), e('total', 'small', '/8'))), h('div.sub', e('lap', 'span.lap'), e('time', 'span.time')), h('div.sub', e('pts', 'span.pts'), e('ping', 'span.ping')), h('div.sub.gap', e('gap', 'span'), e('wind', 'b')), e('feed', 'div.h-feed')),
       e('jeep', 'div.h-jeep', e('jface', 'span.jf', this._jf = this._face('jeep')), h('div', h('div.jt', h('b', 'Jeep'), e('jdist', 'span'), e('jwr', 'em')), h('div.jbar', e('jghost', 'u'), e('jarm', 'i')))),
       e('map', 'canvas.h-map', { 'aria-hidden': 'true' }),
@@ -485,6 +485,7 @@ export class UI {
     set('cliff', !!s.warningCliff && !s.wrongWay, (v) => { E.cliff.classList.toggle('on', v); });
     set('spec', s.spectating ? (typeof s.spectating === 'string' ? `Watching ${s.spectating}` : 'Watching the others finish') : '', (v) => { E.spect.textContent = v; });
     this._paint(s.paint || 0);
+    set('smoke', Math.round(clamp((s.smoke || 0) * 1.8, 0, 1) * 25) / 25, (v) => { E.smoke.style.opacity = v; E.smoke.classList.toggle('run', v > 0); });
     if (s.karts) this._drawMap(s.karts);
   }
   _pop(el) { if (this.reduced) return; el.getAnimations?.().forEach((a) => a.cancel()); el.animate?.([{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'cubic-bezier(.2,1.6,.4,1)' }); }

@@ -1,5 +1,5 @@
 // Shared constants. Dependency-free (runs in node and the browser).
-export const VERSION = 2;               // bump when the network protocol changes
+export const VERSION = 3;               // bump when the network protocol changes
 export const TICK = 1 / 60;             // fixed physics step
 export const MAX_KARTS = 8;
 export const MAX_HUMANS = 6;            // grid = humans + rival jeep + police up to MAX_KARTS
@@ -35,6 +35,7 @@ export const ITEMS = {
   horn:    { name: 'Mega Horn',     blurb: 'Shoves everyone near you. Try it by the cliff' },
   runaway: { name: 'No Brakes',     blurb: 'Far behind? Flatten everyone on the way back' },
   clamp:   { name: 'Wheel Clamp',   blurb: 'Hunts whoever is leading. A Chrome Shell stops it' },
+  smoke:   { name: 'Smoke Bomb',    blurb: 'A thick cloud on the road. Whoever drives in sees nothing' },
 };
 
 // Relay (TURN) for players whose routers block direct connections. Visible to everyone by design: the page has no

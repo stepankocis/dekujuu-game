@@ -24,7 +24,7 @@ export const TUNE = {
   levels: [0.8, 1.7, 2.8], levelBoost: [0, 0.6, 1.1, 1.7],
   hopV: 4.4, padBoost: 0.9, trickBoost: 0.7, slipBoost: 0.7,
   magnet: 4.5, magnetZone: 1.5,
-  spin: 1.1, paint: 4, bump: 1, bumpMin: 4, credit: 5,
+  spin: 1.1, paint: 4, smoke: 2.5, bump: 1, bumpMin: 4, credit: 5,
   restitution: 0.35, shove: 0.8, shoveHuman: 1.4, shoveJeep: 2.6, shoveMax: 19, pairCooldown: 0.35,
   mass: { hero: 1, police: 1.15, jeep: 1.35 },
 };
@@ -77,7 +77,7 @@ export function createKart({ id, kind = 'hero', name = '', paint = 0, ai = false
     x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: 0, vy: 0, vz: 0, speed: 0, steer: 0,
     s: p.s, lateral: p.lateral, lap: 0, progress: p.s, prevS: p.s,
     grounded: true, airTime: 0, drift: 0, driftCharge: 0, driftLevel: 0, boostT: 0, boostPow: 0,
-    spinT: 0, paintT: 0, shieldT: 0, invulnT: 0, hopY: 0,
+    spinT: 0, paintT: 0, smokeT: 0, shieldT: 0, invulnT: 0, hopY: 0,
     wreckT: 0, falling: false, armor: kind === 'jeep' ? JEEP_ARMOR : 0,
     lastHitBy: null, lastHitAt: -1e9, item: null, itemRollT: 0,
     finished: false, finishTime: 0, rank: gridIndex + 1,
@@ -109,7 +109,7 @@ export function startBoost(kart, heldSeconds) {
 /** No Brakes: lasts longer the further behind the kart is. */
 export function startRunaway(k) {
   k.runawayT = k.boostT = runawayTime(k.behind); k.boostPow = 1.5; k._ranT = 0;
-  k.spinT = k.paintT = k.bumpT = k.stallT = 0; endDrift(k);
+  k.spinT = k.paintT = k.smokeT = k.bumpT = k.stallT = 0; endDrift(k);
 }
 /** Steers down the middle of the road and ends by itself close to the front. */
 function runaway(k, dt, track) {
@@ -137,7 +137,7 @@ export function stepKart(k, input, dt, track, now, ev) {
   k.input = input;
   k.prevS = k.s;
   const dec = (f) => { if (k[f] > 0) k[f] = Math.max(0, k[f] - dt); };
-  dec('boostT'); dec('spinT'); dec('paintT'); dec('shieldT'); dec('invulnT'); dec('bumpT'); dec('stallT'); dec('_padT'); dec('_slipCd'); dec('runawayT');
+  dec('boostT'); dec('spinT'); dec('paintT'); dec('smokeT'); dec('shieldT'); dec('invulnT'); dec('bumpT'); dec('stallT'); dec('_padT'); dec('_slipCd'); dec('runawayT');
   k.help += ((k.ai || k.finished ? 0 : helpAt(k.behind)) - k.help) * Math.min(1, COMEBACK.ease * dt);
 
   if (k.wreckT > 0) { k.wreckT -= dt * (1 + COMEBACK.respawn * k.help); if (k.wreckT <= 0) respawn(k, track, ev); return; }
@@ -355,7 +355,7 @@ export function wreck(k, cause, now, ev) {
   if (!k.falling) k._exitS = k.s;
   k.falling = false; k.wreckT = RESPAWN_TIME;
   k.vx = k.vy = k.vz = k.speed = 0; k.hopY = 0; k.trick = false;
-  k.boostT = k.spinT = k.paintT = k.shieldT = k.bumpT = k.runawayT = 0;
+  k.boostT = k.spinT = k.paintT = k.smokeT = k.shieldT = k.bumpT = k.runawayT = 0;
   endDrift(k);
   ev.push({ t: 'wreck', id: k.id, by, cause, x: k.x, y: k.y, z: k.z });
 }
@@ -413,6 +413,7 @@ export function applyHit(k, { kind, by = null, ix = 0, iz = 0, dmg = 0, spin = T
     if (kind === 'blast') { k.vy = 10; k.y += 0.05; k.grounded = false; k.airTime = 0; k._ramped = false; k.trick = false; }
     ev.push({ t: 'spin', id: k.id, by });
   } else if (kind === 'paint') k.paintT = T.paint;
+  else if (kind === 'smoke') k.smokeT = T.smoke;
   k.vx += num(ix) / m; k.vz += num(iz) / m;
   if (Math.hypot(num(ix), num(iz)) / m > 2 || kind === 'blast') { k.bumpT = T.bump; if (kind === 'shove') endDrift(k); }
   hurt(k, num(dmg), now, ev);

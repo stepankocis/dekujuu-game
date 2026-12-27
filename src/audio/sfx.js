@@ -85,6 +85,11 @@ export const SFX = {
     thump(v, t, 0.8, 200 * r, 0.16); v.noise({ t, d: 0.3, g: 1, color: 'pink', lp: [4200, 380, 0.22, 4] });
     for (let i = 0; i < 5; i++) v.tone({ t: t + 0.09 + i * 0.05 + rnd(0, 0.03), f: rnd(420, 900) * r, to: 1.7, tt: 0.05, d: 0.07, g: 0.2 });
   },
+  smoke(v, t, r) {                                                                                    // toss, burning fuse, then a soft pop and a long hiss as it lands
+    whoosh(v, t, 0.45, 0.9, 500, 1700); v.noise({ t, d: 0.9, a: 0.05, hold: 0.7, g: 0.16, lp: [5200, 6800, 0.8, 2, 'bandpass'], am: [31, 0.5, 40] });
+    thump(v, t + 0.9, 0.9, 150 * r, 0.24); v.noise({ t: t + 0.9, d: 0.2, g: 0.8, color: 'pink', lp: [2600, 500, 0.18] });
+    v.noise({ t: t + 0.94, d: 2, a: 0.08, hold: 0.6, g: 0.5, color: 'pink', lp: [3400, 900, 1.8, 0.8, 'bandpass'] });
+  },
   shield(v, t) { v.tone({ t, f: N(v, t, [62, 69, 74, 81]), type: 'triangle', to: 1.005, d: 0.85, a: 0.06, g: 0.55, vib: [7, 12] }); [86, 90, 93].forEach((m, i) => bell(v, t + 0.06 + i * 0.05, m, 0.14, 0.6)); whoosh(v, t, 0.5, 0.5, 1200, 5200, 2); },
   blocked(v, t, r) { clang(v, t, r, 0.36, 0.7, 392); thump(v, t, 0.6, 220 * r, 0.14); v.tone({ t, f: 1568 * r, d: 0.5, g: 0.16, vib: [12, 25] }); },
   horn(v, t, r) {

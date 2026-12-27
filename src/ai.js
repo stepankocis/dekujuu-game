@@ -217,7 +217,7 @@ export function aiInput(kart, karts, track, now, dt, difficulty = 1, itemsView =
   o.offset = st.offset + st.avoid; o.absolute = absolute; o.drift = difficulty >= 1 && st.swipeT <= 0;
   o.edgeGap = edgeGap; o.cliffGap = cliffGap; o.look = look;
   driveTo(kart, track, o, out, st);
-  if (kart.paintT > 0) out.steer = clamp(out.steer + Math.sin(now * 5 + st.seed % 7) * (onCliff ? 0.15 : 0.35), -1, 1);
+  if (kart.paintT > 0 || kart.smokeT > 0) out.steer = clamp(out.steer + Math.sin(now * 5 + st.seed % 7) * (onCliff ? 0.15 : 0.35), -1, 1);
 
   // ---- stuck: back up and try again
   if (kart.speed < 2.5 && kart.spinT <= 0 && st.reverseT <= 0) { st.stuckT += dt; if (st.stuckT > 1.5) { st.reverseT = 0.9; st.stuckT = 0; } }
@@ -250,6 +250,7 @@ function useItem(kart, karts, track, now, dt, difficulty, st, out, onCliff, line
     case 'drone': use = kart.rank > 1; break;
     case 'oil': use = back < 18 && back > 3; break;
     case 'paint': use = front > 8 && front < 45; break;
+    case 'smoke': use = front > 8 && front < 45; if (back < 30 && back > 4) { use = true; out.back = true; } break;
     case 'shield': use = back < 14 || onCliff || st.itemT > 5; break;
     case 'horn': use = prey || ring >= 2 || (ring === 1 && !onCliff && st.itemT > 3); break;
     default: use = true;

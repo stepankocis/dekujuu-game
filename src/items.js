@@ -17,14 +17,15 @@ export const WRENCH_SPEED = 58, WRENCH_LIFE = 6, WRENCH_BOUNCES = 5;
 export const DRONE_SPEED = 55, DRONE_LIFE = 9, DRONE_HEIGHT = 1.9;
 export const CLAMP_SPEED = 100, CLAMP_CLOSING = 15, CLAMP_LIFE = 35, CLAMP_EVERY = 20, CLAMP_SPIN = 1.7;   // one per CLAMP_EVERY seconds for the whole field
 export const OIL_LIFE = 40, OIL_RADIUS = 1.7;
-export const PAINT_AHEAD = 28, PAINT_BEHIND = 20, PAINT_FLIGHT = 0.9, PAINT_RADIUS = 7, PAINT_PUDDLE = 6;
+export const PAINT_AHEAD = 28, PAINT_BEHIND = 20, PAINT_FLIGHT = 0.9, PAINT_RADIUS = 7, PAINT_PUDDLE = 6;   // the smoke bomb flies the same arc
+export const SMOKE_RADIUS = 9, SMOKE_TIME = 8;
 export const HORN_RADIUS = 13, HORN_IMPULSE = 16, HORN_LIFE = 0.25;
 const MAX_ENTITIES = 96;            // a misbehaving peer cannot grow the world without limit
 
 //                front runner, back marker
 const WEIGHTS = {
   oil: [30, 4], shield: [26, 8], wrench: [26, 13],
-  nitro: [8, 27], paint: [6, 16], horn: [4, 13], drone: [0, 19],
+  nitro: [8, 27], paint: [6, 16], horn: [4, 13], drone: [0, 19], smoke: [16, 6],
 };
 
 // Only for players who are far behind, whatever their position: weight at full help (comeback.js).
@@ -76,10 +77,10 @@ export class ItemWorld {
   reset() { this.epoch++; this.entities.clear(); this.clampAt = -1e9; for (const b of this.boxes) b.takenT = 0; }
   takeBox(i) { const b = this.boxes[i]; if (b) b.takenT = BOX_RESPAWN; }
 
-  /** Drop an entity that hit someone elsewhere. Area items (paint, horn) hit many karts, so they expire on their own. */
+  /** Drop an entity that hit someone elsewhere. Area items (paint, smoke, horn) hit many karts, so they expire on their own. */
   removeEntity(eid) {
     const e = this.entities.get(eid);
-    if (e && e.item !== 'paint' && e.item !== 'horn') this.entities.delete(eid);
+    if (e && e.item !== 'paint' && e.item !== 'smoke' && e.item !== 'horn') this.entities.delete(eid);
   }
 
   /**
@@ -148,10 +149,11 @@ export class ItemWorld {
       e.life = OIL_LIFE; e.x -= fx * 3; e.z -= fz * 3;
       this._ground(e);              // keep it on the tarmac: never inside a wall or floating beside the cliff
       T.place(p.s, clamp(p.lateral, -p.hw + 1, p.hw - 1), e);
-    } else if (m.item === 'paint') {
+    } else if (m.item === 'paint' || m.item === 'smoke') {
       // Flies along the road, leading by the distance the thrower covers meanwhile, so it lands ahead of (or behind) them.
       const sameWay = fx * p.tx + fz * p.tz >= 0 ? 1 : -1;
-      e.life = PAINT_FLIGHT + PAINT_PUDDLE; e.landed = false;
+      e.life = PAINT_FLIGHT + (m.item === 'smoke' ? SMOKE_TIME : PAINT_PUDDLE); e.landed = false;
+      if (m.item === 'smoke') e.met = new Set();   // karts it already blinded: once per cloud
       e.s0 = p.s; e.lat0 = lat; e.y0 = m.y + 1.4; e.y = e.y0;
       e.ds = sameWay * (m.v * PAINT_FLIGHT + (m.back ? -PAINT_BEHIND : PAINT_AHEAD));
       const end = T.sample(p.s + e.ds, this._q);
@@ -271,16 +273,31 @@ export class ItemWorld {
     this._touch(e, OIL_RADIUS + 0.7, 1.2, karts, { kind: 'spin', dmg: 20, ix: Math.sin(a) * 3, iz: Math.cos(a) * 3 }, now, ev);
   }
 
-  paint(e, dt, now, karts, ev) {
-    if (e.landed) return;
+  /** One step along a thrower's arc. True on the step it comes down. */
+  _lob(e, dt) {
     const u = Math.min(1, e.t / PAINT_FLIGHT), x0 = e.x, z0 = e.z;
     this.track.place(e.s0 + e.ds * u, e.lat0 + (e.lat1 - e.lat0) * u, this._q);
     e.x = this._q.x; e.z = this._q.z; e.y = e.y0 + (e.y1 - e.y0) * u + 4.4 * 4 * u * (1 - u);
     if (dt > 0) { e.vx = (e.x - x0) / dt; e.vz = (e.z - z0) / dt; }
-    if (u < 1) return;
+    if (u < 1) return false;
     e.landed = true; e.y = e.y1; e.vx = e.vz = 0;
+    return true;
+  }
+
+  paint(e, dt, now, karts, ev) {
+    if (e.landed || !this._lob(e, dt)) return;
     for (const k of karts) {
       if (this._canHit(e, k) && Math.abs(k.y - e.y) < 5 && (k.x - e.x) ** 2 + (k.z - e.z) ** 2 <= PAINT_RADIUS ** 2) this._strike(e, k, { kind: 'paint', dmg: 10 }, now, ev);
+    }
+  }
+
+  /** Stays on the road and blinds everyone who drives in, except the thrower. */
+  smoke(e, dt, now, karts, ev) {
+    if (!e.landed && !this._lob(e, dt)) return;
+    for (const k of karts) {
+      if (k.id === e.by || e.met.has(k.id) || !this._canHit(e, k) || Math.abs(k.y - e.y) > 5 || (k.x - e.x) ** 2 + (k.z - e.z) ** 2 > SMOKE_RADIUS ** 2) continue;
+      e.met.add(k.id);
+      this._strike(e, k, { kind: 'smoke' }, now, ev);
     }
   }
 
