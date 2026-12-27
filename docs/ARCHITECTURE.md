@@ -19,7 +19,7 @@ yaw forward = (sin, 0, cos); model forward = +Z; right = (-cos yaw, 0, sin yaw);
   x,y,z, yaw, vx,vy,vz, speed /*signed forward speed*/, steer /*smoothed -1..1, + right*/,
   s, lateral, lap /*0 before the line, 1 on first lap..*/, progress /*lap*length+s monotonic for ranking*/, prevS,
   grounded, airTime, drift /*0|-1|1*/, driftCharge /*seconds*/, driftLevel /*0..3*/, boostT /*seconds left*/, boostPow,
-  spinT /*seconds left spinning out*/, paintT /*screen covered*/, shieldT, invulnT, hopY,
+  spinT /*seconds left spinning out*/, paintT /*screen covered*/, smokeT /*blinded by a smoke bomb*/, shieldT, invulnT, hopY,
   wreckT /*>0 while wrecked, counts down to respawn*/, falling:bool, armor /*jeep only, 0..JEEP_ARMOR*/,
   lastHitBy, lastHitAt, item /*id|null*/, itemRollT /*roulette*/, finished:bool, finishTime, rank,
   behind, help /*catch-up, see comeback.js*/, runawayT /*No Brakes*/,
@@ -34,7 +34,7 @@ Input: `{ steer:-1..1, throttle:0..1, brake:0..1, drift:bool, use:bool, back:boo
 - `collideKarts(karts, dt, now, ev)` pairwise. Resolver rule: local vs local -> change both. local human vs remote AI -> change
   the local one and push `{t:'bump',id:remoteId,ix,iz,by,dmg}` (sent to its owner). local human vs remote human -> change only the local one.
   Local AI vs remote human -> skip (the human's client resolves it).
-- `applyBump(kart, bump, now, ev)`, `applyHit(kart, {kind:'spin'|'blast'|'paint'|'shove', by, ix, iz, dmg}, now, ev) -> bool` (false if shield/invuln/wrecked absorbed it)
+- `applyBump(kart, bump, now, ev)`, `applyHit(kart, {kind:'spin'|'blast'|'paint'|'smoke'|'shove', by, ix, iz, dmg}, now, ev) -> bool` (false if shield/invuln/wrecked absorbed it)
 - `wreck(kart, cause, now, ev)`; causes `'cliff'|'armor'`. Credits `lastHitBy` if within 5 s.
 - `rankKarts(karts)` sets rank by finish order then progress.
 - Events: `{t:'boost',id,level} {t:'land',id,v} {t:'jump',id} {t:'wall',id,v} {t:'crash',id,v,x,y,z}(kart-kart) {t:'spin',id,by} {t:'fall',id} {t:'wreck',id,by|null,cause,x,y,z}
@@ -48,12 +48,14 @@ Input: `{ steer:-1..1, throttle:0..1, brake:0..1, drift:bool, use:bool, back:boo
 - `aiInput(kart, karts, track, now, dt, difficulty /*0..2*/, itemsView) -> input` (keeps private state on `kart._ai`).
 ### src/items.js  PURE  (logic)
 - `rollItem(rank, total, rng, help, clamp) -> id`; `runaway` and `clamp` only come up with help > 0, and one clamp per 20 s for the whole field
+- `paint` and `smoke` share one arc (`_lob`). Paint hits once where it lands; a smoke cloud stays 8 s and blinds each kart that drives in once (not the thrower)
 - `class ItemWorld { constructor(track); boxes:[{i,x,y,z,takenT}]; entities:Map(eid->entity);`
   `step(dt, now, karts, ev)`; `use(kart, itemId, now, back) -> useMsg`; `spawn(useMsg, karts, now)`; `removeEntity(eid)`; `takeBox(i)`; `reset()` }`
   `useMsg = {t:'use', eid, by, item, x,y,z, yaw, back, target /*kart id|null*/, seed}` is JSON-safe and broadcast; every client calls `spawn` with it.
   Only a kart's owner (kart.local) detects pickups/hits on that kart. Hits call physics.applyHit and push `{t:'hit',eid,id,by,item}`; pickups push `{t:'box',i,id}`.
 ### src/itemsView.js  three
 - `class ItemsView { constructor(scene, track, fx); sync(itemWorld, karts, dt, now); }`; draws boxes, entities, shield bubbles and the No Brakes flames.
+- The face on the smoke bomb is `assets/smoke-face.webp`, used on the model and in its icon. To change it, replace the file (square, transparent background).
 ### src/effects.js  three
 - `class Effects { constructor(scene); update(dt, camera); explosion(x,y,z,scale=1); smoke(x,y,z,opts); sparks(x,y,z,dir,color,n); dust(x,y,z,color);
   flame(x,y,z,vx,vy,vz,color); debris(x,y,z,colors); confetti(x,y,z); shockwave(x,y,z,radius,color); paintSplat(x,y,z,colors); skid(kartId,wheel,x,y,z,nx,nz,on,color); steam(x,y,z); reset() }`. All pooled/instanced, no per-frame allocation.

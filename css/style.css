@@ -360,7 +360,7 @@ html[data-screen=hud] .toasts { top: auto; bottom: calc(var(--sb) + 7.4rem); }
 .hud > * { position: absolute; }
 .hud:has(.h-cam:not([hidden])) { --free: 45%; --shout: 36vw; }
 
-.h-lines, .h-splat, .h-flash, .h-tags { inset: 0; width: 100%; height: 100%; }
+.h-lines, .h-splat, .h-flash, .h-tags, .h-smoke { inset: 0; width: 100%; height: 100%; }
 .h-splat { opacity: 0; transition: opacity .12s linear; }
 .h-lines { opacity: 0; overflow: hidden; }
 .h-lines i {
@@ -370,6 +370,17 @@ html[data-screen=hud] .toasts { top: auto; bottom: calc(var(--sb) + 7.4rem); }
 }
 .h-lines.run i { animation: lines .36s steps(5) infinite; }
 @keyframes lines { to { transform: rotate(47deg) scale(1.12); } }
+/* inside a smoke bomb's cloud: over the name tags, so they do not give anybody away */
+.h-smoke { opacity: 0; overflow: hidden; transition: opacity .18s linear; }
+.h-smoke i {
+  position: absolute; inset: -18%;
+  background:
+    radial-gradient(38% 46% at 24% 34%, #f1edf8f2, transparent), radial-gradient(42% 44% at 74% 28%, #cfc8dff2, transparent),
+    radial-gradient(46% 50% at 52% 62%, #e2dcedf2, transparent), radial-gradient(36% 42% at 14% 78%, #b9b1cdf2, transparent),
+    radial-gradient(40% 44% at 88% 76%, #d9d2e6f2, transparent), #b4adc6d9;
+}
+.h-smoke.run i { animation: smoke 5s ease-in-out infinite alternate; }
+@keyframes smoke { from { transform: translate(-4%, 2%) scale(1); } to { transform: translate(4%, -3%) scale(1.12); } }
 .h-flash { opacity: 0; background: radial-gradient(transparent 30%, var(--red)); }
 .h-flash.wreck { background: radial-gradient(#fff, #ff7a1a 60%, var(--red)); }
 .h-flash.boost { background: radial-gradient(transparent 45%, var(--cyan)); }

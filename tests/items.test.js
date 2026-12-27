@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTrack } from '../src/track.js';
 import { ITEMS, TICK, VALLEY_Y } from '../src/config.js';
-import { ItemWorld, rollItem, validateUse, BOX_RESPAWN, ROULETTE_TIME } from '../src/items.js';
+import { ItemWorld, rollItem, validateUse, BOX_RESPAWN, ROULETTE_TIME, SMOKE_TIME, PAINT_FLIGHT } from '../src/items.js';
 
 const track = createTrack();
 const mid = (z, f) => track.zoneAt(z, f);
@@ -56,7 +56,7 @@ test('remote, wrecked and finished karts do not pick up; takeBox and reset', () 
 test('rollItem: always valid, leaders defend, back markers attack', () => {
   const count = (rank) => { const c = {}; for (let i = 0; i < 1000; i++) { const id = rollItem(rank, 8, () => i / 1000); assert.ok(ITEMS[id]); c[id] = (c[id] || 0) + 1; } return c; };
   const first = count(1), last = count(8);
-  assert.ok(first.oil + first.shield + first.wrench > 750);
+  assert.ok(first.oil + first.shield + first.wrench + first.smoke > 750);
   assert.ok(last.nitro + last.drone + last.horn + last.paint > 700);
   assert.ok(!first.drone);
   for (const a of [[1, 1], [undefined, 8], [99, 8]]) for (const r of [0, 0.999999]) assert.ok(ITEMS[rollItem(...a, () => r)]);
@@ -170,6 +170,18 @@ test('paint: lands ahead or behind, splashes everybody within 7 m, puddle stays 
   assert.ok(track.delta(s, track.project(g.x, g.z).s) < -15);
 });
 
+test('smoke: the cloud blinds everyone who drives in once, spares the thrower, clears after 8 s', () => {
+  const s = mid('cliff', 0.3), a = kart('a', s), near = kart('n', s + 28, 3), late = kart('l', s - 60), r = kart('r', s + 28, 0, { local: false });
+  const t = setup(a, near, late, r), e = t.w.entities.get(t.fire(a, 'smoke').eid), park = (k, x) => Object.assign(k, { x: x.x, y: x.y, z: x.z });
+  t.run(0.45); assert.ok(e.y > a.y + 3, 'in the air'); assert.equal(t.hits.length, 0);
+  t.run(0.6); assert.ok(e.landed); assert.deepEqual(t.hits.map((h) => [h.id, h.kind]), [['n', 'smoke']]);
+  park(a, e); park(late, e); t.run(2); assert.deepEqual(t.hits.map((h) => h.id), ['n', 'l'], 'late arrivals too, nobody twice, never the thrower');
+  t.w.removeEntity(e.eid); assert.equal(t.w.entities.size, 1, 'a hit elsewhere does not clear the cloud');
+  t.run(PAINT_FLIGHT + SMOKE_TIME - 3.05 - 0.1); assert.equal(t.w.entities.size, 1); t.run(0.2); assert.equal(t.w.entities.size, 0);
+  const k = kart('k', s), u = setup(k), g = u.w.entities.get(u.fire(k, 'smoke', true).eid); u.run(1);
+  assert.ok(track.delta(s, track.project(g.x, g.z).s) < -15, 'brake throws it backwards');
+});
+
 test('horn: shoves outward with falloff, spares the user, 0.25 s entity', () => {
   const s = mid('cliff', 0.4), a = kart('a', s), b = kart('b', s, -3), c = kart('c', s, 10), d = kart('d', s, -14), t = setup(a, b, c, d);
   t.fire(a, 'horn'); t.run(TICK * 2);
@@ -220,5 +232,7 @@ test('works with the real physics hit resolver', async () => {
   b.shieldT = 5; go('wrench', 1); assert.equal(b.shieldT, 0); assert.ok(!(b.spinT > 0)); assert.ok(ev.some((e) => e.t === 'blocked'));
   go('wrench', 1); assert.ok(b.spinT > 0);
   go('paint', 1); assert.ok(b.paintT > 0);
+  b.shieldT = 5; go('smoke', 1); assert.equal(b.shieldT, 0); assert.ok(!(b.smokeT > 0), 'a shield keeps the smoke out');
+  b.spinT = 0; go('smoke', 1); assert.ok(b.smokeT > 0); assert.equal(b.spinT, 0);
   Object.assign(b, track.place(CITY, -3)); b.vx = b.vz = 0; go('horn', 0.1); assert.ok(Math.hypot(b.vx, b.vz) > 8);
 });
