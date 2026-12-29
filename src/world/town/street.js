@@ -76,7 +76,7 @@ export function buildStreet(land, group, chunks, detail, atlas, decals, boards, 
     run(z, 3.2, 1, (s0, s1, i) => { if (i % 9 < 7) seg(s0, s1, 1, 0.75, 0.25, 1.5, 1.1, rgb('#5f7a3c', 0.9 + (i % 5) * 0.05), L.hedge, 2.2); }); }
 
   // ---- ramps, pads, start
-  own.push(...buildRamps(track, R, decals, [wu, wv], () => ({ day: true, group, glow })), buildPads(track, R, () => group));
+  own.push(...buildRamps(track, R, decals, [wu, wv], () => ({ day: true, group, glow })), buildPads(track, () => group));
   const { geo, decal } = startDecals(track, R, decals), dl = litMaterial({ map: decals.tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); own.push(dl);
   for (const [z, f] of spec.zebra) decal(track.zoneAt(z, f), 2.8, decals.uv.zebra, -8, 8, [0.95, 0.95, 0.95]);
   add(geo, dl, { order: -9.5 });

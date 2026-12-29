@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTrack } from '../src/track.js';
+import { TICK } from '../src/config.js';
+import { createKart, stepKart } from '../src/physics.js';
 import { MAPS, mapById } from '../src/maps.js';
 import DATA from '../src/maps/brezany-data.js';
 
@@ -31,6 +33,15 @@ for (const map of MAPS) {
     for (const [z, f, lat] of map.pads) assert.ok(Math.abs(lat) + 1.5 < track.sample(track.zoneAt(z, f)).hw, `pad in ${z}`);
     for (const p of pts) assert.notEqual(track.edge(p.s, 1).type, 'cliff');
     assert.ok(pts.some((p) => track.edge(p.s, -1).type === 'cliff'), 'there is a cliff to push the jeep off');
+  });
+
+  test(`${map.id}: every boost pad works in its own lane and nowhere else`, () => {
+    for (const b of track.boostPads) for (const lane of map.cut ? [0, 1] : [0]) {
+      if (lane && (b.s < track.cut.fork || b.s > track.cut.merge)) continue;
+      const p = track.lane(lane).place(b.s - 8, b.lateral), k = createKart({ id: 'k' }, track, 0), ev = []; Object.assign(k, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, vx: Math.sin(p.yaw) * 30, vz: Math.cos(p.yaw) * 30, s: b.s - 8, prevS: b.s - 8, lateral: b.lateral, cut: lane, grounded: true, groundY: p.y });
+      for (let i = 0; i < 24; i++) stepKart(k, { throttle: 1, brake: 0, steer: 0 }, TICK, track, i * TICK, ev);
+      assert.equal(ev.some((e) => e.t === 'boost' && e.src === 'pad'), lane === (b.cut || 0), `pad at ${b.s.toFixed(0)}, lane ${lane}`);
+    }
   });
 
   test(`${map.id}: bends a kart can take, slopes it can climb, no two roads in one place`, () => {
