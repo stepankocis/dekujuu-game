@@ -7,7 +7,7 @@ import { HORN_RADIUS, OIL_LIFE, OIL_RADIUS, PAINT_FLIGHT, PAINT_PUDDLE, SMOKE_RA
 /** The face on the smoke bomb. Any square picture with a transparent background works. Without it the bomb is just plain. */
 const smokeFace = new Image(); smokeFace.src = new URL('../assets/smoke-face.webp', import.meta.url).href;
 export const smokeFaceReady = smokeFace.decode().then(() => true, () => false);
-/** The teacher: in every second item box, on the Chrome Shell and on the Nitro bottle. Only on things that help you. */
+/** The teacher, on maps with `teacher: true`: in every second item box, on the Chrome Shell and on the Nitro bottle. Only on things that help you. */
 const teacher = new Image(); teacher.src = new URL('../assets/teacher-face.webp', import.meta.url).href;
 export const teacherReady = teacher.decode().then(() => true, () => false);
 
@@ -259,7 +259,7 @@ export class ItemsView {
     this.core = inst(coreGeometry(), shader(CORE, { transparent: true }, { BILLBOARD: 1 }), 4)     /* after the glass: it glows through */;
     const pic = this.teacher = new THREE.Texture(teacher); pic.colorSpace = THREE.SRGBColorSpace; pic.anisotropy = 4; this.faces = false;
     const fm = shader('' + FACE, { transparent: true }, { BILLBOARD: 1 }); fm.fragmentShader = 'uniform sampler2D uFace;\n' + fm.fragmentShader; fm.uniforms.uFace = { value: pic };
-    this.face = inst(new THREE.PlaneGeometry(1.5, 1.5), fm, 4); teacherReady.then((ok) => { if (ok) { pic.needsUpdate = true; this.faces = true; } });
+    this.face = inst(new THREE.PlaneGeometry(1.5, 1.5), fm, 4); teacherReady.then((ok) => { if (ok) { pic.needsUpdate = true; this.faces = !!this.track.map.teacher; } });
     this.caps = inst(capsGeometry(), shader(CHROME), 0);
     this.glass = inst(new THREE.CapsuleGeometry(0.86, 0.62, 10, 28), shader(GLASS, plain), 3);
     this.boxState = Array.from({ length: n }, (_, i) => ({ taken: false, t: 9, ry: i * 0.7 }));
@@ -341,7 +341,7 @@ export class ItemsView {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
     this.mat.glow = new THREE.CanvasTexture(cv);
-    const badge = this.mat.badge = new THREE.MeshBasicMaterial({ map: this.teacher, transparent: true, depthWrite: false, visible: false }); teacherReady.then((ok) => { badge.visible = ok; });
+    const badge = this.mat.badge = new THREE.MeshBasicMaterial({ map: this.teacher, transparent: true, depthWrite: false, visible: false }); teacherReady.then((ok) => { badge.visible = ok && !!this.track.map.teacher; });
     const face = new THREE.Texture(smokeFace); face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 4;
     const sticker = this.mat.sticker = new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: '#ffffff', emissiveIntensity: 0.6, roughness: 0.55, transparent: true, visible: false });
     smokeFaceReady.then((ok) => { if (ok) { face.needsUpdate = true; sticker.visible = true; } });
@@ -525,10 +525,10 @@ export class ItemsView {
 // ---------------------------------------------------------------- HUD icons
 const INK = '#1a1033';
 /** Crisp cartoon icon on a transparent canvas of size x size px. Unknown ids give an empty canvas. */
-export function renderItemIcon(itemId, size = 128) {
+export function renderItemIcon(itemId, size = 128, map = {}) {
   const cv = document.createElement('canvas'); cv.width = cv.height = Math.max(1, Math.round(size));
   const c = cv.getContext('2d'); c.scale(cv.width / 100, cv.width / 100); c.translate(3, 3); c.scale(0.94, 0.94); c.lineJoin = c.lineCap = 'round';
-  if (Object.hasOwn(ICONS, itemId ?? '')) ICONS[itemId](c);
+  if (Object.hasOwn(ICONS, itemId ?? '')) ICONS[itemId](c, !!map.teacher && teacher.naturalWidth > 0);
   return cv;
 }
 const lin = (c, x0, y0, x1, y1, ...cols) => { const g = c.createLinearGradient(x0, y0, x1, y1); cols.forEach((k, i) => g.addColorStop(i / (cols.length - 1), k)); return g; };
@@ -549,14 +549,14 @@ function dye(c, clip, x, y, r) {    // tie-dye spiral
   c.restore();
 }
 const ICONS = {
-  nitro(c) {
+  nitro(c, his) {
     c.save(); c.translate(50, 50); c.rotate(0.42);
     shape(c, 'M-11 26 C-22 34 -13 42 -4 50 C-3 44 -1 43 0 50 C5 44 20 38 11 26Z', lin(c, 0, 26, 0, 48, '#fff3a0', '#ffb21f', '#ff4a1f'));
     shape(c, rrect(-19, -26, 38, 54, 12), lin(c, -19, 0, 19, 0, '#1550d8', '#35b8ff', '#0f39b0'));
     shape(c, rrect(-9, -38, 18, 11, 3), lin(c, -9, 0, 9, 0, '#8d97ad', '#ffffff', '#7a849b'), 8);
     shape(c, rrect(-14, -46, 28, 9, 4), lin(c, -14, 0, 14, 0, '#c91c33', '#ff5c5c', '#a51029'), 8);
     c.fillStyle = '#ffd21f'; c.fillRect(-19, -13, 38, 28);
-    if (teacher.naturalWidth) c.drawImage(teacher, -19, -18, 38, 38); else shape(c, 'M4 -12 L-11 4 L-2 4 L-5 14 L11 -2 L2 -2Z', '#fff', 5);
+    if (his) c.drawImage(teacher, -19, -18, 38, 38); else shape(c, 'M4 -12 L-11 4 L-2 4 L-5 14 L11 -2 L2 -2Z', '#fff', 5);
     shine(c, 'M-12 -17 L-12 -16 M-12 19 L-12 20', 5); c.restore();
   },
   wrench(c) {
@@ -597,11 +597,11 @@ const ICONS = {
     c.save(); c.clip(circle(48, 54, 25)); dye(c, new Path2D('M20 58 C30 50 34 66 44 58 C52 52 58 66 76 54 V90 H20Z'), 48, 66, 40); c.restore();
     shine(c, 'M31 51 Q32 41 40 36', 6);
   },
-  shield(c) {
+  shield(c, his) {
     const p = 'M50 7 C62 16 74 19 87 19 C89 52 80 78 50 94 C20 78 11 52 13 19 C26 19 38 16 50 7Z', s = shape(c, p, lin(c, 0, 8, 0, 94, '#e8f7ff', '#7fc4ff', '#2a62d8', '#16205c', '#ffcdb0', '#fff4e2', '#9a86d8'), 10);
     c.save(); c.clip(s); c.fillStyle = 'rgba(255,255,255,.8)'; c.fill(new Path2D('M62 0 L78 0 L38 100 L22 100Z')); c.fillStyle = 'rgba(255,255,255,.55)'; c.fill(new Path2D('M85 0 L90 0 L50 100 L45 100Z')); c.restore();
     c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke(new Path2D('M50 14 C61 21 71 24.500 81 25 C82 51 74 73 50 87 C26 73 18 51 19 25 C29 24.500 39 21 50 14Z'));
-    if (teacher.naturalWidth) c.drawImage(teacher, 24, 24, 52, 52); else shape(c, 'M50 34 l5 9 10 -3 -3 10 9 5 -9 5 3 10 -10 -3 -5 9 -5 -9 -10 3 3 -10 -9 -5 9 -5 -3 -10 10 3Z', lin(c, 0, 34, 0, 76, '#ffe67a', '#ff9d1a'), 7);
+    if (his) c.drawImage(teacher, 24, 24, 52, 52); else shape(c, 'M50 34 l5 9 10 -3 -3 10 9 5 -9 5 3 10 -10 -3 -5 9 -5 -9 -10 3 3 -10 -9 -5 9 -5 -3 -10 10 3Z', lin(c, 0, 34, 0, 76, '#ffe67a', '#ff9d1a'), 7);
   },
   horn(c) {
     c.save(); c.translate(44, 53); c.rotate(-0.3); c.scale(0.9, 0.9);

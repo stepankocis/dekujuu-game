@@ -67,7 +67,7 @@ Input: `{ steer:-1..1, throttle:0..1, brake:0..1, drift:bool, use:bool, back:boo
 ### src/itemsView.js  three
 - `class ItemsView { constructor(scene, track, fx); sync(itemWorld, karts, dt, now); }`; draws boxes, entities, shield bubbles and the No Brakes flames.
 - The face on the smoke bomb is `assets/smoke-face.webp`, used on the model and in its icon. To change it, replace the file (square, transparent background).
-  `assets/teacher-face.webp` works the same way: every second item box, the Chrome Shell and the Nitro icon, only on things that help the player.
+  `assets/teacher-face.webp` works the same way on maps with `teacher: true` (Chodov): every second item box, the Chrome Shell and the Nitro icon, only on things that help the player.
 ### src/effects.js  three
 - `class Effects { constructor(scene); update(dt, camera); explosion(x,y,z,scale=1); smoke(x,y,z,opts); sparks(x,y,z,dir,color,n); dust(x,y,z,color);
   flame(x,y,z,vx,vy,vz,color); debris(x,y,z,colors); confetti(x,y,z); shockwave(x,y,z,radius,color); paintSplat(x,y,z,colors); skid(kartId,wheel,x,y,z,nx,nz,on,color); steam(x,y,z); reset() }`. All pooled/instanced, no per-frame allocation.

@@ -59,6 +59,7 @@ const chodov = {
   ramps: [['campus', 0.52, 11, 1.8], ['forest', 0.5, 12, 2], ['home', 0.42, 11, 1.8]],
   pads: [['campus', 0.14, 3], ['campus', 0.44, 0], ['campus', 0.82, -3], ['forest', 0.32, -4], ['mall', 0.2, 3], ['passage', 0.5, 0], ['ponds', 0.5, 4], ['home', 0.2, -3], ['home', 0.72, 3]],
   boxes: [['campus', 0.24], ['campus', 0.66], ['forest', 0.16], ['forest', 0.86], ['mall', 0.3], ['mall', 0.7], ['metro', 0.45], ['ponds', 0.08], ['ponds', 0.74], ['home', 0.32], ['home', 0.9]],
+  teacher: true,                                                                   // his face on some of the power-ups, see itemsView.js
   ring: [...CHODOV.ring, 'mall'],
   cut: { points: CHODOV.cut, length: 461, hw: 5.6, zone: 'garage', inside: [56, 126], pads: [[0.24, 2], [0.5, -2], [0.7, 0]], boxes: [0.38] },
   colors: { home: '#ff8a4f', campus: '#ffb03a', forest: '#5fd23c', mall: '#4fb8ff', passage: '#c9a4ff', metro: '#4fd8e8', ponds: '#ffd21f', garage: '#ff5fb8' },

@@ -31,9 +31,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene();
 const ui = new UI(document.getElementById('ui')), input = new Input(document.body), audio = new GameAudio();
 if (params.has('map')) ui.race.map = mapById(params.get('map')).id;     // a link can name the map
-let track = createTrack(ui.race.map); ui.setTrack(track); ui.setItemIcons(Object.fromEntries(Object.keys(ITEMS).map((id) => [id, renderItemIcon(id, 128)])));
-smokeFaceReady.then((ok) => { if (ok) ui.setItemIcons({ smoke: renderItemIcon('smoke', 128) }); });   // drawn again once its picture is here
-teacherReady.then((ok) => { if (ok) ui.setItemIcons({ nitro: renderItemIcon('nitro', 128), shield: renderItemIcon('shield', 128) }); });
+let track = createTrack(ui.race.map); ui.setTrack(track);
+const itemIcons = () => ui.setItemIcons(Object.fromEntries(Object.keys(ITEMS).map((id) => [id, renderItemIcon(id, 128, track.map)])));
+itemIcons(); smokeFaceReady.then(itemIcons); teacherReady.then(itemIcons);                  // drawn again once the pictures are here
 
 let level = 'high', scale = 1;                                    // level: scenery + bloom; scale: resolution
 let world = createWorld(scene, renderer, track, level);
@@ -98,7 +98,7 @@ function begin(opts) {
 function useMap(id) {
   const map = mapById(id); if (map === track.map) return;
   clearRace(); view.dispose(); world.dispose(); track = createTrack(map.id); ui.setTrack(track);
-  world = createWorld(scene, renderer, track, level); view = new ItemsView(scene, track, fx); cam.track = wreckCam.track = track;
+  world = createWorld(scene, renderer, track, level); view = new ItemsView(scene, track, fx); cam.track = wreckCam.track = track; itemIcons();
 }
 const wantedMap = () => (net && !net.isHost ? lobby.map : ui.race.map);
 function showMap() { if (mode === 'menu' && mapById(wantedMap()) !== track.map) demo(); }   // behind the menus
