@@ -67,7 +67,7 @@ export class ItemWorld {
     this.entities = new Map();
     // takenT: seconds until the box is back, 0 = there to be taken
     this.boxes = track.itemBoxes.map((b, i) => {
-      const p = track.place(b.s, b.lateral);
+      const p = track.lane(b.cut).place(b.s, b.lateral);
       return { i, x: p.x, y: p.y + 1.35, z: p.z, takenT: 0 };
     });
     this._p = {}; this._q = {}; this.clampAt = -1e9;
@@ -117,9 +117,10 @@ export class ItemWorld {
   }
 
   _ground(e) {                      // road surface under e; refreshes this._p and e.s
-    const p = this.track.project(e.x, e.z, e.s, this._p);
+    if (e.s != null) e.cut = this.track.laneAt(e.x, e.z, e.s, e.cut);
+    const T = this.track.lane(e.cut), p = T.project(e.x, e.z, e.s, this._p);
     e.s = p.s;
-    return p.y + this.track.rampHeight(p.s);
+    return p.y + T.rampHeight(p.s);
   }
 
   /** Create the entity described by a use message, on every client. Returns it, or null (bad message, duplicate, self-only item). */
@@ -132,9 +133,9 @@ export class ItemWorld {
     if (m.item === 'nitro' || m.item === 'shield' || m.item === 'runaway') return null;
 
     const user = karts?.find((k) => k.id === m.by);
-    const e = { eid: m.eid, item: m.item, by: m.by, x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, yaw: m.yaw, t: 0, life: 1, seed: m.seed, back: m.back, s: user?.s ?? null };
-    const fx = Math.sin(m.yaw), fz = Math.cos(m.yaw), T = this.track;
-    const ground = this._ground(e), p = this._p, lat = p.lateral;
+    const e = { eid: m.eid, item: m.item, by: m.by, x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, yaw: m.yaw, t: 0, life: 1, seed: m.seed, back: m.back, s: user?.s ?? null, cut: user?.cut || 0 };
+    const fx = Math.sin(m.yaw), fz = Math.cos(m.yaw);
+    const ground = this._ground(e), p = this._p, lat = p.lateral, T = this.track.lane(e.cut);
     if (m.item === 'wrench') {
       const d = m.back ? -1 : 1;
       e.life = WRENCH_LIFE; e.bounces = 0;
@@ -221,7 +222,7 @@ export class ItemWorld {
   // --- behaviour per item -------------------------------------------------------------------------------------------
   wrench(e, dt, now, karts, ev) {
     e.x += e.vx * dt; e.z += e.vz * dt;
-    const ground = this._ground(e) + 0.7, p = this._p, side = p.lateral < 0 ? -1 : 1, edge = this.track.edge(p.s, side);
+    const ground = this._ground(e) + 0.7, p = this._p, side = p.lateral < 0 ? -1 : 1, edge = this.track.lane(e.cut).edge(p.s, side);
     const over = Math.abs(p.lateral) - edge.at;
     if (over > 0 && edge.type !== 'cliff') {
       const out = (e.vx * p.rx + e.vz * p.rz) * side;    // speed into the wall
@@ -240,14 +241,16 @@ export class ItemWorld {
   }
 
   drone(e, dt, now, karts, ev) {
-    const T = this.track;
     const clamps = e.item === 'clamp', fast = clamps ? CLAMP_SPEED : DRONE_SPEED;
     let target = e.target != null && karts.find((k) => k.id === e.target);
     if (clamps && target?.finished) { this.entities.delete(e.eid); return; }
     if (!target) {                  // thrown by the leader: patrol ahead and lock on to whoever comes up next
       let best = 40;
-      for (const k of karts) { const g = T.delta(e.s, k.s ?? 0); if (k.id !== e.by && !(k.wreckT > 0) && g > -3 && g < best) { best = g; target = k; } }
+      for (const k of karts) { const g = this.track.delta(e.s, k.s ?? 0); if (k.id !== e.by && !(k.wreckT > 0) && g > -3 && g < best) { best = g; target = k; } }
     }
+    // follows its target into the shortcut, but only changes lanes where they are one
+    const cut = this.track.cut; e.cut = !cut || e.s <= cut.start || e.s >= cut.end ? 0 : e.s - cut.start < 6 && target ? target.cut || 0 : e.cut || 0;
+    const T = this.track.lane(e.cut);
     let ds = fast * dt, wantLat = Math.sin(e.t * 2.2) * 3.5, x0 = e.x, z0 = e.z;
     if (target) {
       const gap = T.delta(e.s, target.s ?? 0);
@@ -276,7 +279,7 @@ export class ItemWorld {
   /** One step along a thrower's arc. True on the step it comes down. */
   _lob(e, dt) {
     const u = Math.min(1, e.t / PAINT_FLIGHT), x0 = e.x, z0 = e.z;
-    this.track.place(e.s0 + e.ds * u, e.lat0 + (e.lat1 - e.lat0) * u, this._q);
+    this.track.lane(e.cut).place(e.s0 + e.ds * u, e.lat0 + (e.lat1 - e.lat0) * u, this._q);
     e.x = this._q.x; e.z = this._q.z; e.y = e.y0 + (e.y1 - e.y0) * u + 4.4 * 4 * u * (1 - u);
     if (dt > 0) { e.vx = (e.x - x0) / dt; e.vz = (e.z - z0) / dt; }
     if (u < 1) return false;

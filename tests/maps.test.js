@@ -35,7 +35,9 @@ for (const map of MAPS) {
 
   test(`${map.id}: bends a kart can take, slopes it can climb, no two roads in one place`, () => {
     for (const p of pts) { assert.ok(Math.abs(p.curv) < 1 / 22, `radius ${1 / p.curv} at ${p.s}`); const q = track.sample(p.s + 6); assert.ok(Math.abs(q.y - p.y) / 6 < 0.2, `slope at ${p.s}`); }
-    for (let i = 0; i < count; i += 3) for (let j = i + 3; j < count; j += 3) { const a = pts[i], b = pts[j], along = Math.min(b.s - a.s, length - b.s + a.s), d = Math.hypot(a.x - b.x, a.z - b.z); if (along > 90) assert.ok(d > a.hw + b.hw + 3, `${a.s.toFixed(0)} and ${b.s.toFixed(0)} are ${d.toFixed(1)} m apart`); }
+    for (let i = 0; i < count; i += 3) for (let j = i + 3; j < count; j += 3) { const a = pts[i], b = pts[j], along = Math.min(b.s - a.s, length - b.s + a.s), d = Math.hypot(a.x - b.x, a.z - b.z); if (along <= 90) continue;
+      if (map.ring && [a, b].every((p) => Math.hypot(p.x - map.ring[0], p.z - map.ring[1]) < map.ring[2] + 60)) { if (d < 3) assert.ok(Math.abs(a.y - b.y) < 0.2, `a step of ${(a.y - b.y).toFixed(2)} m between the rounds at ${a.s.toFixed(0)}`); continue; }   // a roundabout is driven over twice
+      assert.ok(d > a.hw + b.hw + 3, `${a.s.toFixed(0)} and ${b.s.toFixed(0)} are ${d.toFixed(1)} m apart`); }
   });
 }
 

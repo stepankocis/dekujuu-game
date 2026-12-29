@@ -5,12 +5,15 @@ He took your brakes. Take him off the cliff.
 A 3D kart racer that runs in the browser, solo or online with up to six drivers. You are the purple-haired
 driver from the film. Get your own back on the Jeep: ram him, hit him with items, or shove him over the edge.
 
-Two maps, picked before the race:
+Three maps, picked before the race:
 
 - **Neon Cliff**: from the neon city through the tunnel, the jungle and along the cliff road.
 - **Dolní Břežany**: a real village near Prague at its real size, built from map data and an aerial photo. The square,
   the chateau, the ELI and HiLASE laser labs, the mill pond, the edge of the Břežany valley, a barley field and the back
   streets. The road is wider than in real life, the valley deeper, and it has lost its railing.
+- **Chodov**: Prague 11 at its real size, from the bus stop Na Jelenách past EDUCAnet and the panel blocks, through the
+  forest, once round the big roundabout, under Westfield Chodov and back along two ponds, which are the cliff here. The
+  garage of the shopping centre is a shortcut. A lap is long, about 1:50: two make a good race.
 
 ## Play
 
@@ -45,20 +48,24 @@ there. To add your own server, set `window.DEKUJUU_ICE` (one `RTCIceServer` or a
 ## Development
 
 `npm test` runs the logic tests (Node 22+). `docs/ARCHITECTURE.md` describes the modules. Add `?debug` to the URL for
-`window.game`, `?map=brezany` to start on a map, and `?local=1` to play between two tabs of one browser without a network.
+`window.game`, `?map=brezany` or `?map=chodov` to start on a map, and `?local=1` to play between two tabs of one browser without a network.
 
-`node tools/brezany-map.mjs` rebuilds the village (`src/maps/brezany-data.js`, `assets/brezany*.webp`) from the sources
-below; it needs a network connection and ImageMagick. The lap itself is a list of street names at the top of that file.
+`node tools/brezany-map.mjs` and `node tools/chodov-map.mjs` rebuild the real places (`src/maps/*-data.js`, `assets/<map>*.webp`)
+from the sources below; they need a network connection and ImageMagick. The lap itself is a list of street names in those files.
 The game never contacts those servers.
 
 ## Credits
 
 Libraries, included in `vendor/`: [three.js](https://threejs.org) and [PeerJS](https://peerjs.com) (both MIT).
 
-Dolní Břežany:
+Dolní Břežany and Chodov:
 
 - Streets, buildings and land use: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database
-  License. `src/maps/brezany-data.js` is a database derived from it and is under the same licence.
+  License. `src/maps/brezany-data.js` and `src/maps/chodov-data.js` are databases derived from it and are under the same licence.
 - Aerial photo: Ortofoto ČR, © [ČÚZK](https://geoportal.cuzk.gov.cz/), downloaded in December 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Changes: cropped, haze removed, buildings painted out, recoloured in the game. Roof colours and tree positions are read from it.
 - Heights: EU-DEM v1.1, produced using Copernicus data and information funded by the European Union.
+- Westfield Chodov logo: [picture by TobiasSkopek](https://commons.wikimedia.org/wiki/File:Logo_Westfield_Chodov.jpg), CC BY-SA 4.0, background
+  removed; `assets/westfield-chodov.webp` is under the same licence. Westfield is a trademark of its owner.
+- `assets/educanet.webp` and the portrait in `assets/teacher-face.webp` come from [praha.educanet.cz](https://praha.educanet.cz/) and belong to the school.
+  The game is not connected with either of them.

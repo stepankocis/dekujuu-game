@@ -1,4 +1,4 @@
-// Painted textures for the village. Like everywhere in the game: canvases, no downloads.
+// Painted textures for the towns. Like everywhere in the game: canvases, no downloads.
 import * as THREE from 'three';
 import { rng } from '../util.js';
 import { litMaterial } from '../materials.js';
@@ -8,13 +8,13 @@ const canvas = (w, h) => { const c = document.createElement('canvas'); c.width =
 const grain = (g, S, n, r, dark, light, w = 3, h = 5) => { for (let i = 0; i < n; i++) { g.fillStyle = r() < 0.5 ? `rgba(0,0,0,${r() * dark})` : `rgba(255,255,255,${r() * light})`; g.fillRect(r() * S, r() * S, 1 + r() * w, 1 + r() * h); } };
 
 /** Layers of the texture array. */
-export const L = { house: 0, office: 1, glass: 2, hall: 3, tiles: 4, plain: 5, planks: 6, bits: 7, hedge: 8, stone: 9 };
+export const L = { house: 0, office: 1, glass: 2, hall: 3, tiles: 4, plain: 5, planks: 6, bits: 7, hedge: 8, stone: 9, panel: 10, mall: 11, mallOld: 12 };
 /** Pieces of the `bits` layer: [u0, v0, u1, v1] */
 export const BITS = { door: [0, 0.5, 0.25, 1], garage: [0.25, 0.5, 0.75, 1], shop: [0, 0, 1, 0.5], clock: [0.75, 0.75, 1, 1] };
 
 /** rgb is multiplied with the wall colour where alpha is 0 and shown as it is where alpha is 1 (glass, frames). */
 export function townTexture() {
-  const S = 512, N = 10, data = new Uint8Array(S * S * 4 * N);
+  const S = 512, N = 13, data = new Uint8Array(S * S * 4 * N);
   const layer = (k, f) => {
     const [c, g] = canvas(S, S), [mc, m] = canvas(S, S), r = rng(300 + k); g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); m.fillStyle = '#000'; m.fillRect(0, 0, S, S); f(g, r, (x, y, w, h) => { m.fillStyle = '#fff'; m.fillRect(x, y, w, h); });
     const a = g.getImageData(0, 0, S, S).data, b = m.getImageData(0, 0, S, S).data, o = k * S * S * 4;
@@ -54,6 +54,30 @@ export function townTexture() {
   layer(L.hedge, (g, r) => { g.fillStyle = '#8a8a7a'; g.fillRect(0, 0, S, S); for (let i = 0; i < 5200; i++) { const k = 150 + r() * 105 | 0, x = r() * S, y = r() * S; g.fillStyle = `rgb(${k * 0.97 | 0},${k},${k * 0.8 | 0})`; for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { if (x + ox < -20 || x + ox > S + 20 || y + oy < -20 || y + oy > S + 20) continue; g.beginPath(); g.ellipse(x + ox, y + oy, 5 + r() * 6, 3 + r() * 3, r() * 3, 0, 7); g.fill(); } } });
   layer(L.stone, (g, r) => { // rubble wall
     g.fillStyle = '#8d887d'; g.fillRect(0, 0, S, S); for (let j = 0; j < 9; j++) { let x = -r() * 60; const y = j * S / 9, h = S / 9; while (x < S + 20) { const w = 50 + r() * 70, k = 165 + r() * 85 | 0; for (const o of [0, S]) { g.fillStyle = `rgb(${k},${k * 0.97 | 0},${k * (0.86 + r() * 0.1) | 0})`; g.beginPath(); g.roundRect(x + 3 - (o && x > 40 ? 1e4 : 0) + o, y + 3, w - 6, h - 6, 10); g.fill(); } x += w; } } grain(g, S, 5000, r, 0.16, 0.16);
+  });
+  layer(L.panel, (g, r, own) => { // prefabricated blocks, 4 bays x 2 floors: seams, square windows, a loggia in every fourth bay
+    stucco(g, r); g.fillStyle = 'rgba(0,0,0,.2)'; for (let j = 0; j < 2; j++) g.fillRect(0, j * 256 + 252, S, 4); for (let i = 0; i < 4; i++) g.fillRect(i * 128, 0, 3, S);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+      const x0 = i * 128, y0 = j * 256;
+      if (i === 2) { // loggia: deep shade behind a coloured rail
+        g.fillStyle = '#4a4d50'; g.fillRect(x0 + 6, y0 + 18, 116, 226); pane(g, x0 + 18, y0 + 40, 52, 150, r); g.fillStyle = '#8d9296'; g.fillRect(x0 + 78, y0 + 40, 34, 150); own(x0 + 6, y0 + 18, 116, 130);
+        g.fillStyle = '#e4e4e2'; g.fillRect(x0 + 6, y0 + 148, 116, 92); g.fillStyle = 'rgba(0,0,0,.16)'; for (let k = 1; k < 6; k++) g.fillRect(x0 + 6 + k * 19, y0 + 148, 2, 92); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x0 + 6, y0 + 238, 116, 6); continue;
+      }
+      const w = i === 1 ? 88 : 68, x = x0 + 64 - w / 2, y = y0 + 66, h = 104; g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(x - 5, y + h, w + 10, 12); g.fillStyle = '#f4f4f0'; g.fillRect(x - 5, y - 5, w + 10, h + 10); pane(g, x, y, w, h, r); g.fillStyle = '#f4f4f0'; g.fillRect(x + w * (i === 1 ? 0.34 : 0.5) - 2, y, 5, h); if (i === 1) g.fillRect(x + w * 0.67, y, 5, h); own(x - 5, y - 5, w + 10, h + 10);
+    }
+  });
+  // a shopping centre, one tile is the full height of the wall. Its colours are its own: nothing here is tinted by the wall colour
+  const sandstone = (g, r, y0) => { g.fillStyle = '#6f5433'; g.fillRect(0, y0, S, S - y0); for (let y = y0; y < S; y += 6) for (let x = -r() * 20; x < S;) { const w = 10 + r() * 26, k = r.range(0.72, 1.1); g.fillStyle = `rgb(${190 * k | 0},${148 * k | 0},${96 * k | 0})`; g.fillRect(x + 1, y + 1, w - 1.5, 5); x += w; } };
+  layer(L.mall, (g, r, own) => {
+    own(0, 0, S, S); const GREY = ['#53565b', '#75787d', '#45484d', '#8a8d91', '#5d6065']; for (let i = 0, y = 0; y < 300; i++) { const h = 9 + r() * 15; g.fillStyle = GREY[i % 5]; g.fillRect(0, y, S, h + 1); y += h; } g.fillStyle = 'rgba(0,0,0,.18)'; for (let x = 0; x < S; x += 64) g.fillRect(x, 0, 1.5, 300);
+    g.fillStyle = '#c9bfa8'; g.beginPath(); g.moveTo(40, 96); g.lineTo(326, 96); g.lineTo(310, 186); g.lineTo(40, 186); g.fill(); g.save(); g.beginPath(); g.moveTo(48, 104); g.lineTo(316, 104); g.lineTo(303, 178); g.lineTo(48, 178); g.clip(); for (let x = 48; x < 316; x += 45) pane(g, x, 104, 42, 74, () => 0.9); g.restore();
+    sandstone(g, r, 300); g.fillStyle = '#3f4246'; for (const y of [298, 366, 436]) g.fillRect(0, y, S, 9);
+    for (const x of [16, 272]) { g.fillStyle = '#33373b'; g.fillRect(x, 446, 214, 66); for (let k = 0; k < 4; k++) { pane(g, x + 5 + k * 52, 451, 48, 61, () => 0.9); g.fillStyle = 'rgba(255,206,130,.5)'; g.fillRect(x + 5 + k * 52, 451, 48, 14); } }
+  });
+  layer(L.mallOld, (g, r, own) => {
+    own(0, 0, S, S); g.fillStyle = '#e3e6e7'; g.fillRect(0, 0, S, 250); g.fillStyle = 'rgba(70,80,90,.22)'; for (let y = 0; y < 250; y += 25) g.fillRect(0, y, S, 1.5); for (let x = 0; x < S; x += 64) g.fillRect(x, 0, 1.5, 250);
+    for (let x = 10; x < S; x += 42) pane(g, x, 60, 38, 30, () => 0.9); ['#c81f6d', '#1f5fae', '#e8c51c', '#2c2f33', '#d2452b', '#2f8f5a'].forEach((k, i) => { g.fillStyle = k; g.fillRect(24 + i * 80, 176, 66, 34); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(34 + i * 80, 189, 46 - (i % 3) * 8, 8); });
+    sandstone(g, r, 250); g.fillStyle = '#d9d6cc'; for (const y of [246, 336, 424]) g.fillRect(0, y, S, 9);
   });
   const t = new THREE.DataArrayTexture(data, S, S, N); t.format = THREE.RGBAFormat; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
@@ -117,17 +141,17 @@ export function barleyTexture() {
   const t = new THREE.DataTexture(d, S, S); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
-const SHOPS = ['HOSPODA U NÁRAZU', 'KAVÁRNA SMYK', 'BRZDY AŽ ZÍTRA', 'PNEU & KNEDLÍKY', 'KNIHOVNA', 'PEKÁRNA RUČNÍ BRZDA', 'KVĚTINY', 'POTRAVINY', 'KADEŘNICTVÍ TURBO', 'CUKRÁRNA'];
-/** Street names, village signs, shop boards. sprites: {uv, aspect} */
-export function signs(streets) {
+/** Street names, town signs, shop boards (up to 12), and up to four big `extra` boards: [key, text, background, colour, small text]. sprites: {uv, aspect} */
+export function signs(streets, { name, edge: [edge, sub], shops, extra = [] }) {
   const W = 2048, H = 1024, [c, g] = canvas(W, H), out = { street: {}, shop: [] }; g.textAlign = 'center'; g.textBaseline = 'middle';
   const fit = (t, size, w, face = FONT, bold = 'bold ') => { g.font = `${bold}${size}px ${face}`; const q = g.measureText(t).width; if (q > w) g.font = `${bold}${size * w / q}px ${face}`; };
   const cell = (x, y, w, h, f) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); f(w, h); g.restore(); return { uv: [(x + 1) / W, 1 - (y + h - 1) / H, (x + w - 1) / W, 1 - (y + 1) / H], aspect: w / h }; };
   streets.forEach((t, i) => { out.street[t] = cell((i % 4) * 512, Math.floor(i / 4) * 128, 512, 128, (w, h) => { g.fillStyle = '#b3171d'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16); fit(t, 74, w - 50); g.fillStyle = '#fff'; g.fillText(t, w / 2, h / 2 + 4); }); });
-  const town = (end) => (w, h) => { g.fillStyle = '#f7f7f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151515'; g.lineWidth = 9; g.strokeRect(10, 10, w - 20, h - 20); fit('Dolní Břežany', 86, w - 60); g.fillStyle = '#151515'; g.fillText('Dolní Břežany', w / 2, h / 2 + 4); if (end) { g.strokeStyle = '#cf1d22'; g.lineWidth = 17; g.beginPath(); g.moveTo(14, h - 14); g.lineTo(w - 14, 14); g.stroke(); } };
+  const town = (end) => (w, h) => { g.fillStyle = '#f7f7f4'; g.fillRect(0, 0, w, h); g.strokeStyle = '#151515'; g.lineWidth = 9; g.strokeRect(10, 10, w - 20, h - 20); fit(name, 86, w - 60); g.fillStyle = '#151515'; g.fillText(name, w / 2, h / 2 + 4); if (end) { g.strokeStyle = '#cf1d22'; g.lineWidth = 17; g.beginPath(); g.moveTo(14, h - 14); g.lineTo(w - 14, 14); g.stroke(); } };
   out.enter = cell(0, 384, 512, 176, town(false)); out.leave = cell(512, 384, 512, 176, town(true));
-  out.edge = cell(1024, 384, 1024, 176, (w, h) => { g.fillStyle = '#5a3a1f'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f3ead2'; g.lineWidth = 7; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = '#f3ead2'; fit('BŘEŽANSKÉ ÚDOLÍ', 80, w - 80); g.fillText('BŘEŽANSKÉ ÚDOLÍ', w / 2, h * 0.36); fit('vyhlídka bez zábradlí', 50, w - 80, FONT, 'italic '); g.fillText('vyhlídka bez zábradlí', w / 2, h * 0.73); });
+  out.edge = cell(1024, 384, 1024, 176, (w, h) => { g.fillStyle = '#5a3a1f'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f3ead2'; g.lineWidth = 7; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = '#f3ead2'; fit(edge, 80, w - 80); g.fillText(edge, w / 2, h * 0.36); fit(sub, 50, w - 80, FONT, 'italic '); g.fillText(sub, w / 2, h * 0.73); });
   const COL = [['#234f8a', '#fff'], ['#5b3216', '#f7e6c4'], ['#c2261d', '#fff'], ['#f2c21a', '#231a08'], ['#2f6a3e', '#fff']];
-  SHOPS.forEach((t, i) => { const [bg, fg] = COL[i % COL.length]; out.shop.push(cell((i % 4) * 512, 576 + Math.floor(i / 4) * 128, 512, 112, (w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(7, 7, w - 14, h - 14); fit(t, 72, w - 44, FAT, ''); g.fillStyle = fg; g.fillText(t, w / 2, h / 2 + 5); })); });
+  shops.forEach((t, i) => { const [bg, fg] = COL[i % COL.length]; out.shop.push(cell((i % 4) * 512, 576 + Math.floor(i / 4) * 128, 512, 112, (w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(7, 7, w - 14, h - 14); fit(t, 72, w - 44, FAT, ''); g.fillStyle = fg; g.fillText(t, w / 2, h / 2 + 5); })); });
+  extra.forEach(([key, text, bg, fg, small], i) => { out[key] = cell((i % 4) * 512, 128 + Math.floor(i / 4) * 128, 512, 128, (w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = fg; fit(text, small ? 62 : 84, w - 44, FAT, ''); g.fillText(text, w / 2, h * (small ? 0.38 : 0.53)); if (small) { fit(small, 34, w - 44); g.fillText(small, w / 2, h * 0.76); } }); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { tex: t, ...out };
 }

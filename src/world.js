@@ -9,8 +9,9 @@ import { buildRoad } from './world/road.js';
 import { buildCity, buildHalos } from './world/city.js';
 import { buildJungle } from './world/jungle.js';
 import { createBrezany } from './world/brezany.js';
+import { createChodov } from './world/chodov.js';
 
-const BUILD = { neon: createNeon, brezany: createBrezany };
+const BUILD = { neon: createNeon, brezany: createBrezany, chodov: createChodov };
 export const createWorld = (scene, renderer, track, quality) => BUILD[track.map.id](scene, renderer, track, quality);
 
 function createNeon(scene, renderer, track, quality = 'high') {

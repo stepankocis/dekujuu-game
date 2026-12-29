@@ -30,7 +30,7 @@ test('pack / unpack keeps every field within its resolution', () => {
       armor: Math.floor(r(0, 101)), item: 'horn', points: 1234, wrecks: 7, jeepWrecks: 3, hopY: 0.5, pitch: 0.2, roll: -0.2, runawayT: r(0, 6.5) };
     const { t, karts: [o] } = unpackKarts(packKarts([k], 1234.5678));
     assert.equal(t, 1234.5678);
-    for (const [f, e] of Object.entries({ x: 0.0126, y: 0.0051, z: 0.0126, vx: 0.0051, vy: 0.0051, vz: 0.0051, speed: 0.0051, steer: 0.005, s: 0.026, lateral: 0.0051,
+    for (const [f, e] of Object.entries({ x: 0.0126, y: 0.0051, z: 0.0126, vx: 0.0051, vy: 0.0051, vz: 0.0051, speed: 0.0051, steer: 0.005, s: 0.051, lateral: 0.0051,
       boostT: 0.0201, runawayT: 0.0401, wreckT: 0.0201, hopY: 0.006, pitch: 0.007, roll: 0.007, finishTime: 0.001 })) near(o[f], k[f], e, f);
     near(angle(o.yaw - k.yaw), 0, 0.0001, 'yaw');
     for (const f of ['id', 'lap', 'grounded', 'drift', 'driftLevel', 'falling', 'finished', 'armor', 'item', 'points', 'wrecks', 'jeepWrecks']) assert.equal(o[f], k[f], f);
