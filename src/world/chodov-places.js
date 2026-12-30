@@ -88,7 +88,7 @@ function school({ track, land, chunks, art, hang, wall, polys, top, clear }) {
   const east = wall(S, 420, 470, 14), north = wall(S, 350, 420, 14), south = wall(S, 350, 540, 14);
   { const [x, z] = [352, 471], yaw = 2.4, width = 24, c = Math.cos(yaw), n = Math.sin(yaw), h = width / art.edu.aspect; hang([x, roof + 1.6 + h / 2, z], yaw, width, art.edu, 0.3);
     chunks.add(x, z, L.plain, (g) => { g.box(x, roof + 1.3, z, yaw, width + 0.6, h + 0.6, 0.35, NV, ''); for (const e of [-0.4, 0, 0.4]) { const bx = x + c * width * e - n * 1.2, bz = z - n * width * e - c * 1.2; g.box(bx, roof - 0.4, bz, yaw, 0.35, h * 0.9 + 1.6, 0.35, STEEL); } }); }
-  for (const w of [east, north, south]) chunks.add(w.x, w.z, L.plain, (g) => { const c = Math.cos(w.yaw), n = Math.sin(w.yaw); COL.forEach((k, i) => { const u = (i - 1) * 1.5 + Math.min(6, w.len / 2 - 3); g.box(w.x + c * u + n * 0.7, roof - 25, w.z - n * u + c * 0.7, w.yaw, 1.4, 24.4, 1.5, k); });   // deeper than the balconies });
+  for (const w of [east, north, south]) chunks.add(w.x, w.z, L.plain, (g) => { const c = Math.cos(w.yaw), n = Math.sin(w.yaw); COL.forEach((k, i) => { const u = (i - 1) * 1.5 + Math.min(6, w.len / 2 - 3); g.box(w.x + c * u + n * 0.7, roof - 25, w.z - n * u + c * 0.7, w.yaw, 1.4, 24.4, 1.5, k); }); });
   hang([south.x, land.height(south.x, south.z) + 4.4, south.z], south.yaw, 11, art.bistro, 1.5); hang([east.x, land.height(east.x, east.z) + 5, east.z], east.yaw, 13, art.school, 1.5);
   // flags and boards beside the road, before and after the bus stop
   const side = 1, spot = (s, out) => { const p = R.P(s, side * (R.at(s, side) + out)); return [p[0], land.height(p[0], p[2]), p[2]]; };
