@@ -9,6 +9,7 @@
 //   topK      top speed factor (AI rubber banding); stallT wheelspin after a botched start
 //   behind    metres behind the leading player (rankKarts); help 0..1 the catch-up it earns a player (comeback.js)
 //   runawayT  seconds left of the No Brakes item: on rails, cannot be hit, spins whoever is in the way
+//   cut       1 in the shortcut, else 0: which lane of the track s and lateral belong to (track.lane)
 //   pitch     + = nose up, roll + = right side down (radians)
 import {
   GRAVITY, VALLEY_Y, RESPAWN_TIME, JEEP_ARMOR, DEFAULT_LAPS,
@@ -70,12 +71,12 @@ export function edgeAt(track, s, side) {
 
 // ------------------------------------------------------------------ creation
 export function createKart({ id, kind = 'hero', name = '', paint = 0, ai = false, local = true, owner = null }, track, gridIndex = 0) {
-  const g = track.gridSlot(gridIndex);
+  const g = track.gridSlot(gridIndex);   // the grid is never in a shortcut
   const p = track.project(g.x, g.z);
   return {
     id, kind, name, paint, ai, local, owner,
     x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: 0, vy: 0, vz: 0, speed: 0, steer: 0,
-    s: p.s, lateral: p.lateral, lap: 0, progress: p.s, prevS: p.s,
+    s: p.s, lateral: p.lateral, cut: 0, lap: 0, progress: p.s, prevS: p.s,
     grounded: true, airTime: 0, drift: 0, driftCharge: 0, driftLevel: 0, boostT: 0, boostPow: 0,
     spinT: 0, paintT: 0, smokeT: 0, shieldT: 0, invulnT: 0, hopY: 0,
     wreckT: 0, falling: false, armor: kind === 'jeep' ? JEEP_ARMOR : 0,
@@ -135,7 +136,7 @@ export function stepKart(k, input, dt, track, now, ev) {
   const running = k.runawayT > 0;
   input = running ? NEUTRAL : input || NEUTRAL;
   k.input = input;
-  k.prevS = k.s;
+  k.prevS = k.s; track = track.lane(k.cut);
   const dec = (f) => { if (k[f] > 0) k[f] = Math.max(0, k[f] - dt); };
   dec('boostT'); dec('spinT'); dec('paintT'); dec('smokeT'); dec('shieldT'); dec('invulnT'); dec('bumpT'); dec('stallT'); dec('_padT'); dec('_slipCd'); dec('runawayT');
   k.help += ((k.ai || k.finished ? 0 : helpAt(k.behind)) - k.help) * Math.min(1, COMEBACK.ease * dt);
@@ -223,6 +224,7 @@ export function stepKart(k, input, dt, track, now, ev) {
 
   // ---- move
   k.x += k.vx * dt; k.z += k.vz * dt;
+  k.cut = track.laneAt(k.x, k.z, k.s, k.cut); track = track.lane(k.cut);
   const p = track.project(k.x, k.z, k.s, P);
   const side = p.lateral < 0 ? -1 : 1;
   const e = edgeAt(track, p.s, side);
@@ -278,7 +280,7 @@ export function stepKart(k, input, dt, track, now, ev) {
   // ---- boost pads
   if (k.grounded && k._padT <= 0 && k.spinT <= 0) {
     for (const b of track.boostPads) {
-      if (Math.abs(p.lateral - b.lateral) < 2.7 && Math.abs(track.delta(b.s, p.s)) < 4) {
+      if ((b.cut || 0) === k.cut && Math.abs(p.lateral - b.lateral) < 2.7 && Math.abs(track.delta(b.s, p.s)) < 4) {
         k._padT = 0.6; giveBoost(k, T.padBoost, 1, ev, 1, 'pad');
         break;
       }
@@ -362,7 +364,7 @@ export function wreck(k, cause, now, ev) {
 
 function respawn(k, track, ev) {
   const s = track.sample(k._exitS - 4).s, g = track.place(s, 0);
-  collectS(k, track, s);
+  collectS(k, track, s); if (track.cut && s <= track.cut.start) k.cut = 0;
   k.prevS = s; k.lateral = 0; k.x = g.x; k.y = g.y; k.z = g.z; k.yaw = g.yaw; k.groundY = g.y;
   k.vx = Math.sin(g.yaw) * 12; k.vz = Math.cos(g.yaw) * 12; k.vy = 0; k.speed = 12;
   k.wreckT = 0; k.falling = false; k.grounded = true; k.airTime = 0; k.steer = 0; k.pitch = k.roll = 0;

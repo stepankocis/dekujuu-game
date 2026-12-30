@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTrack } from '../src/track.js';
+import { TICK } from '../src/config.js';
+import { createKart, stepKart } from '../src/physics.js';
 import { MAPS, mapById } from '../src/maps.js';
 import DATA from '../src/maps/brezany-data.js';
 
@@ -33,9 +35,20 @@ for (const map of MAPS) {
     assert.ok(pts.some((p) => track.edge(p.s, -1).type === 'cliff'), 'there is a cliff to push the jeep off');
   });
 
+  test(`${map.id}: every boost pad works in its own lane and nowhere else`, () => {
+    for (const b of track.boostPads) for (const lane of map.cut ? [0, 1] : [0]) {
+      if (lane && (b.s < track.cut.fork || b.s > track.cut.merge)) continue;
+      const p = track.lane(lane).place(b.s - 8, b.lateral), k = createKart({ id: 'k' }, track, 0), ev = []; Object.assign(k, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, vx: Math.sin(p.yaw) * 30, vz: Math.cos(p.yaw) * 30, s: b.s - 8, prevS: b.s - 8, lateral: b.lateral, cut: lane, grounded: true, groundY: p.y });
+      for (let i = 0; i < 24; i++) stepKart(k, { throttle: 1, brake: 0, steer: 0 }, TICK, track, i * TICK, ev);
+      assert.equal(ev.some((e) => e.t === 'boost' && e.src === 'pad'), lane === (b.cut || 0), `pad at ${b.s.toFixed(0)}, lane ${lane}`);
+    }
+  });
+
   test(`${map.id}: bends a kart can take, slopes it can climb, no two roads in one place`, () => {
     for (const p of pts) { assert.ok(Math.abs(p.curv) < 1 / 22, `radius ${1 / p.curv} at ${p.s}`); const q = track.sample(p.s + 6); assert.ok(Math.abs(q.y - p.y) / 6 < 0.2, `slope at ${p.s}`); }
-    for (let i = 0; i < count; i += 3) for (let j = i + 3; j < count; j += 3) { const a = pts[i], b = pts[j], along = Math.min(b.s - a.s, length - b.s + a.s), d = Math.hypot(a.x - b.x, a.z - b.z); if (along > 90) assert.ok(d > a.hw + b.hw + 3, `${a.s.toFixed(0)} and ${b.s.toFixed(0)} are ${d.toFixed(1)} m apart`); }
+    for (let i = 0; i < count; i += 3) for (let j = i + 3; j < count; j += 3) { const a = pts[i], b = pts[j], along = Math.min(b.s - a.s, length - b.s + a.s), d = Math.hypot(a.x - b.x, a.z - b.z); if (along <= 90) continue;
+      if (map.ring && [a, b].every((p) => Math.hypot(p.x - map.ring[0], p.z - map.ring[1]) < map.ring[2] + 60)) { if (d < 3) assert.ok(Math.abs(a.y - b.y) < 0.2, `a step of ${(a.y - b.y).toFixed(2)} m between the rounds at ${a.s.toFixed(0)}`); continue; }   // a roundabout is driven over twice
+      assert.ok(d > a.hw + b.hw + 3, `${a.s.toFixed(0)} and ${b.s.toFixed(0)} are ${d.toFixed(1)} m apart`); }
   });
 }
 

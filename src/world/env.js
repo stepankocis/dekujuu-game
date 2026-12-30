@@ -45,19 +45,20 @@ export function createEnvironment(scene, renderer, track, air = {}) {
   const colour = (out, k, t, d) => { out.copy(NIGHT[k]).lerp(DAY[k], d); if (t && TUN[k]) out.lerp(TUN[k], t); };
   const num = (k, t, d) => { let v = NIGHT[k] + (DAY[k] - NIGHT[k]) * d; if (t && TUN[k] !== undefined) v += (TUN[k] - v) * t; return v; };
 
-  function apply(s) {
+  /** roof 0..1: under a roof the sun hardly gets in. */
+  function apply(s, roof = 0) {
     s = mod(s, L); const t1 = tunnels ? mod(s - z.tunnel1.start, L) / len1 : 2, t2 = tunnels ? mod(s - z.tunnel2.start, L) / len2 : 2;
     env.t1 = t1 <= 1 ? t1 : -1; env.t2 = t2 <= 1 ? t2 : -1;
     let day, tun = 0;
     if (t1 <= 1) { day = smooth(0.4, 0.75, t1); tun = smooth(0, 0.1, t1) * (1 - smooth(0.86, 1, t1)); }
     else if (t2 <= 1) { day = 1 - smooth(0.25, 0.6, t2); tun = smooth(0, 0.1, t2) * (1 - smooth(0.88, 1, t2)); }
     else day = !tunnels || s > z.tunnel1.end && s < z.tunnel2.start ? 1 : 0;
-    env.day = day; env.tunnel = tun;
+    env.day = day; env.tunnel = Math.max(tun, roof);
     for (const k of ['top', 'hor', 'low']) colour(u[k].value, k, 0, day);
     u.stars.value = 1 - day; u.cloud.value = day;
     colour(fog.color, 'fog', 0, day); fog.near = num('near', 0, day); fog.far = num('far', 0, day);
     colour(hemi.color, 'hs', tun, day); colour(hemi.groundColor, 'hg', tun, day); hemi.intensity = num('hi', tun, day);
-    colour(sun.color, 'sun', tun, day); sun.intensity = num('si', tun, day);
+    colour(sun.color, 'sun', tun, day); sun.intensity = num('si', tun, day) * (1 - 0.85 * roof); hemi.intensity *= 1 - 0.25 * roof;
     return env;
   }
   // shadow box follows the focus in whole texels, so edges do not crawl

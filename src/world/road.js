@@ -1,6 +1,6 @@
 // Road surface, shoulders, barriers, ramps, boost pads, tunnels and everything painted on or bolted to the road.
 import * as THREE from 'three';
-import { Geo, rgb, mix3, mod, noise, fbm, clamp, rng } from './util.js';
+import { Geo, rgb, mix3, mod, noise, fbm, clamp, rng, roadFrame } from './util.js';
 import { litMaterial, boostMaterial } from './materials.js';
 import { roadTexture, tunnelTexture, ROAD_TILE } from './textures.js';
 
@@ -52,12 +52,12 @@ export function buildRamps(track, R, decals, [wu, wv], at) {
   }
   return [dm];
 }
-/** Boost pads. groupAt(s) -> the group each one goes into. Returns their material. */
-export function buildPads(track, R, groupAt) {
-  const bm = boostMaterial();
+/** Boost pads, each in its own lane. groupAt(s) -> the group each one goes into. Returns their material. */
+export function buildPads(track, groupAt) {
+  const bm = boostMaterial(), lanes = [roadFrame(track), roadFrame(track.lane(1))];
   for (const b of track.boostPads) {
-    const g = new Geo(); for (let i = 0; i < 4; i++) { const s0 = b.s - 3 + i * 1.5, s1 = s0 + 1.5; g.quad(R.P(s0, b.lateral - 2, 0.05), R.P(s0, b.lateral + 2, 0.05), R.P(s1, b.lateral + 2, 0.05), R.P(s1, b.lateral - 2, 0.05), W, [0, i / 4, 1, (i + 1) / 4]); }
-    const m = new THREE.Mesh(g.build(), bm); m.matrixAutoUpdate = false; groupAt(b.s).add(m);
+    const g = new Geo(), R = lanes[b.cut || 0]; for (let i = 0; i < 4; i++) { const s0 = b.s - 3 + i * 1.5, s1 = s0 + 1.5; g.quad(R.P(s0, b.lateral - 2, 0.05), R.P(s0, b.lateral + 2, 0.05), R.P(s1, b.lateral + 2, 0.05), R.P(s1, b.lateral - 2, 0.05), W, [0, i / 4, 1, (i + 1) / 4]); }
+    const m = new THREE.Mesh(g.build(), bm); m.name = 'pad'; m.matrixAutoUpdate = false; groupAt(b.s).add(m);
   }
   return bm;
 }
@@ -169,7 +169,7 @@ export function buildRoad(ctx) {
   // ---- ramps, boost pads
   own.push(...buildRamps(track, R, decals, [wu, wvv], (s) => { const day = R.sample(s).zone !== 'city'; return { day, group: day ? groups.day : groups.night, glow: day ? ctx.neonDay : neon.at(s) }; }));
   const dl = litMaterial(DECAL(decals.tex)); own.push(dl);
-  own.push(buildPads(track, R, (s) => { const zn = R.sample(s).zone; return zn === 'city' ? groups.night : zn[0] === 't' ? groups.both : groups.day; }));
+  own.push(buildPads(track, (s) => { const zn = R.sample(s).zone; return zn === 'city' ? groups.night : zn[0] === 't' ? groups.both : groups.day; }));
   for (const b of track.boostPads) if (R.sample(b.s).zone === 'city') bake.add(...R.P(b.s, b.lateral, 1), rgb('#20d8ff'), 2.2, 9);
   // ---- painted decals
   const { geo: dg, decal } = startDecals(track, R, decals);

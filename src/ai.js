@@ -9,6 +9,7 @@ export const AI = {
   band: 0.08,                    // rubber band to the best human
   jeepBand: 0.2, jeepLead: 6, jeepBase: 0.9, topMax: 1.2,
   cliffLead: 7, cliffGapScale: 15,   // by the valley the jeep likes to drive right next to you
+  cutLook: 80, cutShare: 0.3,    // takes the shortcut this often; decides this many metres before it
   rampPrep: 70, rampHug: 0.15,   // the jeep leaves the cliff edge this many metres before a ramp
 };
 
@@ -55,9 +56,10 @@ function curvAhead(track, line, s, a, b) {
 const Q = {};
 /**
  * Steer towards `lateral(s ahead)`: racing line + offset, or an absolute lateral when opts.absolute.
- * opts: { offset, absolute, drift:bool, careful:0..1 }. Fills and returns `out`.
+ * opts: { offset, absolute, drift:bool, careful:0..1, lane: 1 to drive for the shortcut }. Fills and returns `out`.
  */
 export function driveTo(kart, track, opts, out, st) {
+  track = track.lane(opts.lane ?? kart.cut);
   const line = racingLine(track), v = Math.max(kart.speed, 0);
   const look = 7 + v * (opts.look || 0.42);
   const j = idx(track, kart.s + look), p = track.sample(kart.s + look, Q);
@@ -122,7 +124,7 @@ function brain(kart) {
   return (kart._ai = {
     seed: hash(kart.id) || 1, out: { steer: 0, throttle: 1, brake: 0, drift: false, use: false, back: false }, opts: {},
     offset: 0, avoid: 0, lane: 0, laneT: 0, itemT: 0, lastItem: null, swipeT: 0, swipeCd: 2, swipeSide: 0,
-    stuckT: 0, reverseT: 0, driftCd: 0, wide: 0, wasDrift: false, thinkT: 0,
+    cutLap: -1, wantCut: false, stuckT: 0, reverseT: 0, driftCd: 0, wide: 0, wasDrift: false, thinkT: 0,
   });
 }
 function rnd(st) { st.seed = (Math.imul(st.seed, 1664525) + 1013904223) >>> 0; return st.seed / 4294967296; }
@@ -132,6 +134,13 @@ export function aiInput(kart, karts, track, now, dt, difficulty = 1, itemsView =
   out.use = false; out.back = false;
   if (kart.wreckT > 0 || kart.falling) { out.steer = 0; out.throttle = 0; out.brake = 0; out.drift = false; st.stuckT = 0; return out; }
   st.driftCd -= dt; st.swipeCd -= dt; st.laneT -= dt;
+  const cut = track.cut; let lane = kart.cut;
+  if (cut) { // make up its mind once a lap, well before the mouth of the shortcut
+    const d = track.delta(kart.s, cut.start);
+    if (d > 0 && d < AI.cutLook) { if (st.cutLap !== kart.lap) { st.cutLap = kart.lap; st.wantCut = rnd(st) < AI.cutShare; } } else if (d < cut.start - cut.fork) st.wantCut = false;
+    if (st.wantCut) lane = 1;
+  }
+  track = track.lane(lane);
   const jeep = kart.kind === 'jeep', hw = track.pts[idx(track, kart.s)].hw;
   const onCliff = edgeAt(track, kart.s, -1).type === 'cliff', soonCliff = onCliff || edgeAt(track, kart.s + 30, -1).type === 'cliff';
 
@@ -140,7 +149,7 @@ export function aiInput(kart, karts, track, now, dt, difficulty = 1, itemsView =
   for (const k of karts) {
     if (k === kart || k.wreckT > 0 || k.falling) continue;
     if (!k.ai && !k.finished && (!lead || k.progress > lead.progress)) lead = k;
-    const near = track.delta(kart.s, k.s);                       // on the road, whatever the lap
+    const near = k.cut === kart.cut ? track.delta(kart.s, k.s) : 1e9;   // on the road, whatever the lap; not in the other lane
     if (near > -16 && near < 26 && !k.ai && Math.abs(near) < Math.abs(tGap)) { target = k; tGap = near; }
     if (near > 1.5 && near < aheadGap) { ahead = k; aheadGap = near; }
     if (near < -3 && near > -18 && !k.ai) block = k;
@@ -170,7 +179,7 @@ export function aiInput(kart, karts, track, now, dt, difficulty = 1, itemsView =
   }
   if (!kart.item && !target && !kart.finished) {                 // line up with an item box
     for (const b of track.itemBoxes) {
-      const d = track.delta(kart.s, b.s);
+      const d = track.delta(kart.s, b.s); if ((b.cut || 0) !== lane) continue;
       if (d > 6 && d < 45 && Math.abs(b.lateral - lineLat - st.lane) < 2.1) { offset = b.lateral - line.lat[idx(track, b.s)]; break; }
     }
   }
@@ -215,7 +224,7 @@ export function aiInput(kart, karts, track, now, dt, difficulty = 1, itemsView =
   st.avoid += (avoid - st.avoid) * Math.min(1, 5 * dt);
   st.offset += (offset - st.offset) * Math.min(1, 3 * dt);
   o.offset = st.offset + st.avoid; o.absolute = absolute; o.drift = difficulty >= 1 && st.swipeT <= 0;
-  o.edgeGap = edgeGap; o.cliffGap = cliffGap; o.look = look;
+  o.edgeGap = edgeGap; o.cliffGap = cliffGap; o.look = look; o.lane = lane;
   driveTo(kart, track, o, out, st);
   if (kart.paintT > 0 || kart.smokeT > 0) out.steer = clamp(out.steer + Math.sin(now * 5 + st.seed % 7) * (onCliff ? 0.15 : 0.35), -1, 1);
 

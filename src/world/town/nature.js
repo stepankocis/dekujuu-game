@@ -4,13 +4,13 @@ import { VALLEY_Y } from '../../config.js';
 import { Geo, rgb, rng } from '../util.js';
 import { foliageMaterial } from '../materials.js';
 import { foliageAtlas } from '../textures.js';
-import { BOX, pairs, cropOf } from './ground.js';
+import { pairs, cropOf } from './ground.js';
 import { barleyTexture } from './textures.js';
 
 /** What covers each square metre, drawn on a canvas and read back: far quicker than testing thousands of trees against every polygon. */
 export class Mask {
   constructor(land) {
-    const W = this.w = BOX.x1 - BOX.x0, H = this.h = BOX.z1 - BOX.z0, { data, track } = land;
+    const BOX = this.box = land.box, W = this.w = BOX.x1 - BOX.x0, H = this.h = BOX.z1 - BOX.z0, { data, track } = land;
     const draw = (f) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.translate(-BOX.x0, -BOX.z0); f(g); return g.getImageData(0, 0, W, H).data; };
     const path = (g, p) => { g.beginPath(); p.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); };
     this.KIND = ['', 'home', 'wood', 'park', 'barley', 'scrub', 'open'];
@@ -19,9 +19,9 @@ export class Mask {
       g.strokeStyle = g.fillStyle = '#fff'; g.lineJoin = 'round'; for (const b of data.buildings) { path(g, pairs(b[2]).map(([x, z]) => [x / 10, z / 10])); g.closePath(); g.lineWidth = 2; g.stroke(); g.fill(); }
       for (const [t, w] of data.ways) if (t < 6) { path(g, pairs(w)); g.lineWidth = [11, 9, 7, 6.5, 5, 4][t]; g.stroke(); } for (const [kind, flat] of data.areas) if (['water', 'pitch', 'paved', 'fountain', 'play'].includes(kind)) { path(g, pairs(flat)); g.fill(); }
     });
-    this.lap = draw((g) => { g.strokeStyle = '#fff'; for (let i = 0; i < track.count; i += 2) { const a = track.pts[i], b = track.pts[(i + 3) % track.count]; g.lineWidth = 2 * (Math.max(track.edge(a.s, -1).at, track.edge(a.s, 1).at) + 1.6); g.lineCap = 'round'; path(g, [[a.x, a.z], [b.x, b.z]]); g.stroke(); } });
+    this.lap = draw((g) => { g.strokeStyle = '#fff'; for (const l of track.cut ? [track, track.lane(1)] : [track]) for (let i = 0; i < track.count; i += 2) { const a = l.pts[i], b = l.pts[(i + 3) % track.count]; g.lineWidth = 2 * (Math.max(l.edge(a.s, -1).at, l.edge(a.s, 1).at) + 1.6); g.lineCap = 'round'; path(g, [[a.x, a.z], [b.x, b.z]]); g.stroke(); } });
   }
-  _at(d, x, z) { const i = Math.floor(x - BOX.x0), j = Math.floor(z - BOX.z0); return i < 0 || j < 0 || i >= this.w || j >= this.h ? 0 : d[(j * this.w + i) * 4]; }
+  _at(d, x, z) { const BOX = this.box, i = Math.floor(x - BOX.x0), j = Math.floor(z - BOX.z0); return i < 0 || j < 0 || i >= this.w || j >= this.h ? 0 : d[(j * this.w + i) * 4]; }
   kind(x, z) { return this.KIND[Math.round(this._at(this.kinds, x, z) / 40)] || ''; }
   blocked(x, z, pad = 0) { for (const [a, b] of pad ? [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]] : [[0, 0]]) if (this._at(this.solid, x + a, z + b) > 90) return true; return false; }
   onLap(x, z) { return this._at(this.lap, x, z) > 60; }
@@ -61,7 +61,7 @@ function muted(m, keep) {
 }
 
 export function buildNature(land, group, mask) {
-  const { track, data, R } = land, r = rng(1201), own = [], all = [], spots = new Map(), CELL = 150, atlas = foliageAtlas(), fm = muted(foliageMaterial(atlas), 0.5), rt = barleyTexture(), rm = foliageMaterial(rt); own.push(atlas, fm, rt, rm);
+  const { track, data, R, box: BOX, spec } = land, zones = (style) => Object.keys(track.zones).filter((z) => spec.style[z] === style), r = rng(1201), own = [], all = [], spots = new Map(), CELL = 150, atlas = foliageAtlas(), fm = muted(foliageMaterial(atlas), 0.5), rt = barleyTexture(), rm = foliageMaterial(rt); own.push(atlas, fm, rt, rm);
   const W = [1, 1, 1], M = models(), geo = {}; for (const k in M) { geo[k] = M[k].build(); own.push(geo[k]); }
   { const g = new Geo(); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3, c = Math.cos(a) * 1.15, s = Math.sin(a) * 1.15; g.v(-c, -0.55, -s, 0, 1, 0, 0, 0, W); g.v(c, -0.55, s, 0, 1, 0, 1, 0, W); g.v(c, 0.95, s, 0, 1, 0, 1, 1, W); g.v(-c, 0.95, -s, 0, 1, 0, 0, 1, W); const k = i * 4; g.i.push(k, k + 1, k + 2, k, k + 2, k + 3); } geo.barley = g.build(); own.push(geo.barley); }
   const TINT = { tree: ['#d8c8b4', '#c4bc94', '#b0b48c', '#d2bc94', '#9ca684'], spruce: ['#a8b4ac', '#90a498', '#b4b8a8'], fruit: ['#d8ccb4', '#ccc498', '#b4b88c'], plum: ['#e08a94', '#c47884', '#d49a90'], barley: ['#d8d2b8', '#d0c6a0', '#c8cca8'] }, col = {}; for (const k in TINT) col[k] = TINT[k].map((h) => new THREE.Color(h));
@@ -71,7 +71,7 @@ export function buildNature(land, group, mask) {
   const N = 7.5; // one candidate per 7.5 m square
   for (let z0 = BOX.z0 + 4; z0 < BOX.z1 - 4; z0 += N) for (let x0 = BOX.x0 + 4; x0 < BOX.x1 - 4; x0 += N) {
     const x = x0 + r() * N, z = z0 + r() * N, k = mask.kind(x, z), q = r(); if (!k || (k !== 'wood' && !land.inValley(x, z)) || !free(x, z)) continue; const d = land.scan(x, z, o).d;
-    if (land.inValley(x, z)) { if (o.lat < 0 && d < 52 && k !== 'home' && land.height(x, z) < VALLEY_Y + 5) { if (q < 0.2) put('bush', x, z, r.range(0.8, 1.7)); continue; } if (q < 0.66) put(q < 0.3 ? 'spruce' : q < 0.5 ? 'tree' : 'tree2', x, z, r.range(0.75, 1.25)); }
+    if (land.inValley(x, z)) { if (spec.basin) continue; if (o.lat < 0 && d < 52 && k !== 'home' && land.height(x, z) < VALLEY_Y + 5) { if (q < 0.2) put('bush', x, z, r.range(0.8, 1.7)); continue; } if (q < 0.66) put(q < 0.3 ? 'spruce' : q < 0.5 ? 'tree' : 'tree2', x, z, r.range(0.75, 1.25)); }
     else if (k === 'wood') { if (q < 0.8) put(q < 0.28 ? 'spruce' : q < 0.55 ? 'tree' : 'tree2', x, z, r.range(0.75, 1.25)); }
   }
   // everything outside the woods stands where the aerial photo shows it, at that size
@@ -84,10 +84,9 @@ export function buildNature(land, group, mask) {
   // woods beyond the detailed part
   for (const [kind, flat] of data.areas) { if (kind !== 'wood') continue; const p = pairs(flat), xs = p.map((q) => q[0]), zs = p.map((q) => q[1]), b = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], n = Math.min(500, (b[2] - b[0]) * (b[3] - b[1]) / 170); for (let i = 0; i < n; i++) { const x = r.range(b[0], b[2]), z = r.range(b[1], b[3]); if (x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1 || Math.abs(x) > 1000 || Math.abs(z) > 900 || !insideP(x, z, p)) continue; put(r() < 0.4 ? 'spruce' : 'tree2', x, z, r.range(1, 1.5)); } }
   // behind the hedge on the valley road
-  for (let s = track.zones.rim.start; s < track.zones.rim.end; s += 4.5) { const l = R.at(s, 1) + r.range(3.5, 9), q = R.P(s, l); if (free(q[0], q[2], 2)) put(r() < 0.5 ? 'bush' : 'fruit', q[0], q[2], r.range(0.9, 1.5)); }
+  for (const z of zones('rim')) for (let s = track.zones[z].start; s < track.zones[z].end; s += 4.5) { const l = R.at(s, 1) + r.range(3.5, 9), q = R.P(s, l); if (free(q[0], q[2], 2)) put(r() < 0.5 ? 'bush' : 'fruit', q[0], q[2], r.range(0.9, 1.5)); }
   // barley: thick along the fence, thinning out where only the ground is seen
-  const [a, b] = [track.zones.field.start - 30, track.zones.field.end + 40];
-  for (let s = a; s < b; s += 1.15) for (const side of [-1, 1]) for (let i = 0; i < 9; i++) { const l = R.at(s, side) + 1.6 + (i < 4 ? i * 1.1 + r() : 4.4 + r() ** 1.5 * 30), q = R.P(s + r(), side * l), x = q[0], z = q[2]; if (mask.kind(x, z) !== 'barley' || !free(x, z, 0)) continue; if (land.scan(x, z, o).d < R.at(o.s, o.lat < 0 ? -1 : 1) + 1.2) continue; put('barley', x, z, r.range(0.85, 1.2)); }
+  for (const f of zones('field')) for (let s = track.zones[f].start - 30; s < track.zones[f].end + 40; s += 1.15) for (const side of [-1, 1]) for (let i = 0; i < 9; i++) { const l = R.at(s, side) + 1.6 + (i < 4 ? i * 1.1 + r() : 4.4 + r() ** 1.5 * 30), q = R.P(s + r(), side * l), x = q[0], z = q[2]; if (mask.kind(x, z) !== 'barley' || !free(x, z, 0)) continue; if (land.scan(x, z, o).d < R.at(o.s, o.lat < 0 ? -1 : 1) + 1.2) continue; put('barley', x, z, r.range(0.85, 1.2)); }
 
   const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   for (const [key, list] of spots) {

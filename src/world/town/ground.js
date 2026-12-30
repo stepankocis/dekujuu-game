@@ -1,11 +1,9 @@
-// The land under Dolní Břežany: heights, the valley below K Točné, ponds, and a ground texture painted from the map data.
+// The land under a town: heights, the valley or basin beside the lap, ponds, and a ground texture painted from the map data.
 import * as THREE from 'three';
 import { VALLEY_Y } from '../../config.js';
 import { Geo, rgb, mix3, lerp, clamp, smooth, mod, rng, noise, fbm, roadFrame } from '../util.js';
 import { litMaterial, cliffMaterial, waterMaterial } from '../materials.js';
 
-/** The detailed part, in metres. Everything the lap comes near is inside. */
-export const BOX = { x0: -620, z0: -430, x1: 660, z1: 430 };
 export const pairs = (a) => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
 export const inside = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 /** Distance from a point to an open line of points. */
@@ -17,8 +15,10 @@ export function lineDist(x, z, l) {
 const SLOPE = 34;                                                     // the wooded sides of the valley come down over this many metres
 
 export class Land {
-  constructor(track, data) {
-    this.track = track; this.data = data; this.R = roadFrame(track); this.pts = track.pts; const n = this.pts.length;
+  /** spec: see createTown in ../town.js. spec.box is the detailed part, in metres: everything the lap comes near is inside. */
+  constructor(track, spec) {
+    const data = spec.data, BOX = this.box = spec.box; this.spec = spec;
+    this.track = track; this.data = data; this.R = roadFrame(track); this.pts = track.cut ? track.pts.concat(track.cut.pts.filter((p) => p.s > track.cut.start && p.s < track.cut.end)) : track.pts;
     // nearest piece of road per 16 m cell, so that scan() only looks at a few points
     this.cell = 16; this.cw = Math.ceil((BOX.x1 - BOX.x0) / 16) + 1; this.ch = Math.ceil((BOX.z1 - BOX.z0) / 16) + 1; this.near = new Uint16Array(this.cw * this.ch);
     for (let j = 0; j < this.ch; j++) for (let i = 0; i < this.cw; i++) this.near[j * this.cw + i] = this._nearest(BOX.x0 + i * 16, BOX.z0 + j * 16);
@@ -28,10 +28,10 @@ export class Land {
     let a = this.rim.at(-1); for (const b of tail) { const m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let k = 1; k <= m; k++) { const x = lerp(a[0], b[0], k / m), z = lerp(a[1], b[1], k / m); this.rim.push([x, z, this.plateau(x, z) + 0.1]); } a = b; }
     this.rimLine = this.rim.map(([x, z]) => [x, z]); this.bank = [this.rimLine.at(-1), ...v, this.rimLine[0]]; this.valley = [...this.rimLine, ...v];
     this.vb = [Math.min(...this.valley.map((p) => p[0])) - 50, Math.min(...this.valley.map((p) => p[1])) - 50, Math.max(...this.valley.map((p) => p[0])) + 50, Math.max(...this.valley.map((p) => p[1])) + 50];
-    // road 101 leaves the roundabout on an embankment and runs out along the valley floor
-    const main = data.ways.filter((w) => w[0] === 0).map((w) => pairs(w[1])).filter((l) => l.some(([x, z]) => inside(x, z, this.valley))), gate = this.gate = track.project(-124, 111);
+    // a main road can leave the lap on an embankment and run out along the valley floor (spec.gate: where)
+    const gate = spec.gate && track.project(...spec.gate), main = gate ? data.ways.filter((w) => w[0] === 0).map((w) => pairs(w[1])).filter((l) => l.some(([x, z]) => inside(x, z, this.valley))) : [];
     for (const l of main) for (let i = 0; i < l.length - 1; i++) { const m = Math.ceil(Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]) / 8); for (let k = 0; k <= m; k++) { const x = lerp(l[i][0], l[i + 1][0], k / m), z = lerp(l[i][1], l[i + 1][1], k / m), d = Math.hypot(x - gate.x, z - gate.z); if (x < gate.x && d < 190) this.r101.push([x, z, Math.max(VALLEY_Y + 0.2, gate.y - Math.max(0, d - 12) * 0.16)]); } }
-    this.ponds = data.areas.filter((a) => a[0] === 'water').map((a) => pairs(a[1])).filter((p) => p.every(([x, z]) => x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1)).map((p) => {
+    this.ponds = data.areas.filter((a) => a[0] === 'water').map((a) => pairs(a[1])).filter((p) => p.every(([x, z]) => x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1) && !(spec.basin && p.some(([x, z]) => inside(x, z, this.valley)))).map((p) => {   // those in the basin are the basin
       const b = [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))]; return { p, b, y: 1e9 };
     });
     for (const w of this.ponds) w.y = Math.min(...w.p.map(([x, z]) => this.height(x, z))) - 0.45;
@@ -39,7 +39,7 @@ export class Land {
   _nearest(x, z) { let b = 1e12, n = 0; for (let i = 0; i < this.pts.length; i += 3) { const p = this.pts[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; n = i; } } return n; }
   /** Nearest piece of the lap: p (track point), d (distance), lat (+ = right), s, y (road height). */
   scan(x, z, o = {}) {
-    const P = this.pts, n = P.length, i = Math.round((x - BOX.x0) / 16), j = Math.round((z - BOX.z0) / 16), c = i >= 0 && j >= 0 && i < this.cw && j < this.ch ? this.near[j * this.cw + i] : this._nearest(x, z);
+    const P = this.pts, n = P.length, BOX = this.box, i = Math.round((x - BOX.x0) / 16), j = Math.round((z - BOX.z0) / 16), c = i >= 0 && j >= 0 && i < this.cw && j < this.ch ? this.near[j * this.cw + i] : this._nearest(x, z);
     let bd = 1e12, p = P[c]; for (let k = -12; k <= 12; k++) { const q = P[mod(c + k, n)], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < bd) { bd = d; p = q; } }
     const along = (x - p.x) * p.tx + (z - p.z) * p.tz; o.p = p; o.d = Math.sqrt(bd); o.lat = (x - p.x) * -p.tz + (z - p.z) * p.tx; o.s = mod(p.s + along, this.track.length); o.y = p.y + p.slope * along; return o;
   }
@@ -60,6 +60,7 @@ export class Land {
   }
   /** The valley, also defined a little beyond the rim so that the ground reaches under the road. */
   floor(x, z, o = this.scan(x, z)) {
+    if (this.spec.basin) return VALLEY_Y - 1.6;                          // walls all round and water in it, see basin.js
     const db = lineDist(x, z, this.bank), dr = lineDist(x, z, this.rimLine), f = inside(x, z, this.valley) || dr < db ? smooth(0, SLOPE, db) : 0, h = this.plateau(x, z, o); if (!f) return h;
     let y = VALLEY_Y - 0.25 + (fbm(x * 0.03, z * 0.03) - 0.5) * 1.6 * smooth(3, 18, dr) + 2 * Math.exp(-dr / 4); y += smooth(75, 200, dr) * 9 * fbm(x * 0.012, z * 0.012);
     y = lerp(h, y, f); for (const [rx, rz, ry] of this.r101) { const d = Math.hypot(x - rx, z - rz); if (d < 40) y = Math.max(y, Math.min(ry, h) - Math.max(0, d - 6.5) * 0.62); }
@@ -76,7 +77,7 @@ const STREET = [[8, '#737377'], [6.6, '#78787b'], [5.6, '#808083'], [5.2, '#a39b
 export const cropOf = (p) => { const [x, z] = p[0], far = p.every(([a, b]) => a > -120 || a < -900 || b > 0 || b < -640); return far ? 1 + Math.abs(Math.round(x * 7 + z * 13)) % 4 : 0; };
 
 /** The ground as a picture, painted from the map data. The aerial photo is laid over it as soon as it has arrived (see buildLand); without it this is what you see. */
-function paintGround(data, track, box, k, near, valley) {
+function paintGround(data, track, box, k, near, valley, style) {
   const c = document.createElement('canvas'), W = c.width = Math.round((box.x1 - box.x0) * k), H = c.height = Math.round((box.z1 - box.z0) * k), g = c.getContext('2d'), r = rng(41);
   g.setTransform(k, 0, 0, k, -box.x0 * k, -box.z0 * k); g.fillStyle = '#7c954d'; g.fillRect(box.x0, box.z0, box.x1 - box.x0, box.z1 - box.z0); g.lineJoin = g.lineCap = 'round';
   const path = (p, close = true) => { g.beginPath(); p.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); if (close) g.closePath(); };
@@ -116,11 +117,13 @@ function paintGround(data, track, box, k, near, valley) {
   if (near) dots(2600, ['rgba(40,50,20,.5)', 'rgba(255,255,230,.5)'], 0.6, 7, 0.16);
   // the ground beside the lap itself: also on top of the photo, because the lap is wider than the streets
   const lap = () => {
-  const verge = { town: ['#aaa294', 4.6], village: ['#8f8d62', 3.4], pond: ['#7f8752', 3], rim: ['#9a8a5c', 3.4], field: ['#a2895f', 3] };
-  for (const pass of [0, 1]) for (const zone in verge) {
-    const [col, out] = verge[zone]; g.strokeStyle = pass ? '#77767a' : col; if (pass && zone === 'field') g.strokeStyle = '#a0845a'; let on = false; g.beginPath();
+  const verge = { town: ['#aaa294', 4.6], village: ['#8f8d62', 3.4], pond: ['#7f8752', 3], rim: ['#9a8a5c', 3.4], field: ['#a2895f', 3], forest: ['#7a7c4c', 3], hall: ['#8a8a8c', 2] };
+  const zones = Object.keys(verge).flatMap((k) => Object.keys(track.zones).filter((z) => style[z] === k));
+  for (const pass of [0, 1]) for (const zone of zones) {
+    const [col, out] = verge[style[zone]]; g.strokeStyle = pass ? '#77767a' : col; if (pass && style[zone] === 'field') g.strokeStyle = '#a0845a'; let on = false; g.beginPath();
     for (let i = 0; i <= track.count; i++) { const p = track.pts[i % track.count]; if (p.zone === zone) { on ? g.lineTo(p.x, p.z) : g.moveTo(p.x, p.z); on = true; g.lineWidth = 2 * (p.hw + (pass ? 0.5 : out)); } else on = false; } g.stroke();
   }
+  if (track.cut) for (const [col, out] of [['#aaa294', 3], ['#77767a', 0.5]]) { g.strokeStyle = col; g.beginPath(); for (const p of track.cut.pts) if (p.s > track.cut.fork - 20 && p.s < track.cut.merge + 20) { g.lineTo(p.x, p.z); g.lineWidth = 2 * (p.hw + out); } g.stroke(); }
   };
   lap(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   t.userData.photo = (img) => {
@@ -141,12 +144,12 @@ function groundMaterial(map, detail) {
 }
 
 export function buildLand(land, detail, group, small) {
-  const { data, track } = land, own = [], ROCK = rgb('#8d8468'), DIRT = rgb('#a58f66'), W = [1, 1, 1];
+  const { data, track, spec, box: BOX } = land, own = [], ROCK = rgb('#8d8468'), DIRT = rgb('#a58f66'), W = [1, 1, 1];
   const add = (geo, mat, o = {}) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = !!o.shadow; m.matrixAutoUpdate = false; group.add(m); return m; };
-  const near = paintGround(data, track, BOX, small ? 1.6 : 3.2, true, land.valley), D = data.dem, far = { x0: D.x0, z0: D.z0, x1: D.x0 + (D.nx - 1) * D.cell, z1: D.z0 + (D.nz - 1) * D.cell }, farTex = paintGround(data, track, far, 0.8, false, land.valley);
+  const near = paintGround(data, track, BOX, small ? Math.min(1.6, spec.px) : spec.px, true, land.valley, spec.style), D = data.dem, far = { x0: D.x0, z0: D.z0, x1: D.x0 + (D.nx - 1) * D.cell, z1: D.z0 + (D.nz - 1) * D.cell }, farTex = paintGround(data, track, far, 0.8, false, land.valley, spec.style);
   const nearMat = groundMaterial(near, detail), farMat = groundMaterial(farTex, detail), outMat = litMaterial({ map: detail }); own.push(near, farTex, nearMat, farMat, outMat);
 
-  let gone = false; const photo = Promise.all([['brezany.webp', near], ['brezany-far.webp', farTex]].map(async ([file, tex]) => { const img = new Image(); img.src = new URL('../../../assets/' + file, import.meta.url).href; try { await img.decode(); } catch { return; } if (!gone) tex.userData.photo(img); })); // no photo: the painted map stays
+  let gone = false; const photo = Promise.all([[spec.id + '.webp', near], [spec.id + '-far.webp', farTex]].map(async ([file, tex]) => { const img = new Image(); img.src = new URL('../../../assets/' + file, import.meta.url).href; try { await img.decode(); } catch { return; } if (!gone) tex.userData.photo(img); })); // no photo: the painted map stays
 
   function grid(b, cell, chunk, mat, hf, colf, keep, uvBox, shadow) {
     const nx = Math.round((b.x1 - b.x0) / cell), nz = Math.round((b.z1 - b.z0) / cell), w = nx + 3, H = new Float32Array(w * (nz + 3)), K = new Uint8Array(H.length), o = {};
@@ -166,7 +169,7 @@ export function buildLand(land, detail, group, small) {
   const level = (x, z) => (land.inValley(x, z) ? 0 : 1); level.all = true; const down = (x, z) => (land.inValley(x, z) ? 1 : 0);
   grid(BOX, 5, 160, nearMat, (x, z, o) => land.plateau(x, z, land.scan(x, z, o)), steep, level, BOX, true);
   const vb = { x0: BOX.x0, z0: Math.floor((land.vb[1] - BOX.z0) / 5) * 5 + BOX.z0, x1: Math.ceil((land.vb[2] - BOX.x0) / 5) * 5 + BOX.x0, z1: Math.min(BOX.z1, Math.ceil((land.vb[3] - BOX.z0) / 5) * 5 + BOX.z0) };
-  grid(vb, 5, 160, nearMat, (x, z, o) => land.floor(x, z, land.scan(x, z, o)), steep, down, BOX, true);
+  if (!spec.basin) grid(vb, 5, 160, nearMat, (x, z, o) => land.floor(x, z, land.scan(x, z, o)), steep, down, BOX, true);
   // the country around: from the same map data, then invented fields up to the horizon
   const hole = (b, m) => { const f = (x, z) => (x > b.x0 + m && x < b.x1 - m && z > b.z0 + m && z < b.z1 - m ? 0 : 1); f.all = false; return f; };
   grid(far, 30, 600, farMat, (x, z, o) => land.height(x, z, land.scan(x, z, o)) - (x > BOX.x0 - 1 && x < BOX.x1 + 1 && z > BOX.z0 - 1 && z < BOX.z1 + 1 ? 3 : 0), () => W, hole(BOX, 1), far);

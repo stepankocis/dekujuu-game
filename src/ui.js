@@ -538,9 +538,9 @@ export class UI {
     const W = cv.width, H = cv.height, m = W * .08, k = Math.min((W - 2 * m) / (b - a), (H - 2 * m) / (d - c));
     const o = this._mm = { k, x: W / 2 - k * (a + b) / 2, z: H / 2 - k * (c + d) / 2, u: W / 170, bg: document.createElement('canvas') };
     o.bg.width = W; o.bg.height = H; const g = o.bg.getContext('2d'); g.lineJoin = g.lineCap = 'round';
-    const path = (f) => { g.beginPath(); let on = false; for (let i = 0; i <= t.count; i++) { const p = t.pts[i % t.count]; if (!f || f(p)) { const x = o.x + p.x * k, y = o.z + p.z * k; on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; } else on = false; } g.stroke(); };
-    g.strokeStyle = INK; g.lineWidth = 13 * o.u; path();
-    const Z = t.map.colors;
+    const cut = () => { g.beginPath(); for (const p of t.cut.pts) if (p.s >= t.cut.start && p.s <= t.cut.end) g.lineTo(o.x + p.x * k, o.z + p.z * k); g.stroke(); }, path = (f) => { g.beginPath(); let on = false; for (let i = 0; i <= t.count; i++) { const p = t.pts[i % t.count]; if (!f || f(p)) { const x = o.x + p.x * k, y = o.z + p.z * k; on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; } else on = false; } g.stroke(); };
+    g.strokeStyle = INK; g.lineWidth = 13 * o.u; path(); if (t.cut) { g.lineWidth = 10 * o.u; cut(); }
+    const Z = t.map.colors; if (t.cut) { g.strokeStyle = Z[t.map.cut.zone]; g.lineWidth = 4 * o.u; cut(); }
     g.lineCap = 'butt'; g.lineWidth = 6.5 * o.u; for (const z in Z) { g.strokeStyle = Z[z]; path((p) => p.zone === z); }
     const p = t.pts[0]; g.strokeStyle = '#fff'; g.lineWidth = 3.5 * o.u; g.beginPath(); const x = o.x + p.x * k, y = o.z + p.z * k, q = 8 * o.u; g.moveTo(x - p.tz * q, y + p.tx * q); g.lineTo(x + p.tz * q, y - p.tx * q); g.stroke();
   }

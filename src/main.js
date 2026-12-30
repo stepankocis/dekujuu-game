@@ -10,7 +10,7 @@ import { mapById } from './maps.js';
 import { createWorld } from './world.js';
 import { createKartModel } from './karts.js';
 import { Effects } from './effects.js';
-import { ItemsView, renderItemIcon, smokeFaceReady } from './itemsView.js';
+import { ItemsView, renderItemIcon, smokeFaceReady, teacherReady } from './itemsView.js';
 import { TUNE } from './physics.js';
 import { GameAudio } from './audio.js';
 import { UI } from './ui.js';
@@ -31,8 +31,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene();
 const ui = new UI(document.getElementById('ui')), input = new Input(document.body), audio = new GameAudio();
 if (params.has('map')) ui.race.map = mapById(params.get('map')).id;     // a link can name the map
-let track = createTrack(ui.race.map); ui.setTrack(track); ui.setItemIcons(Object.fromEntries(Object.keys(ITEMS).map((id) => [id, renderItemIcon(id, 128)])));
-smokeFaceReady.then((ok) => { if (ok) ui.setItemIcons({ smoke: renderItemIcon('smoke', 128) }); });   // drawn again once its picture is here
+let track = createTrack(ui.race.map); ui.setTrack(track);
+const itemIcons = () => ui.setItemIcons(Object.fromEntries(Object.keys(ITEMS).map((id) => [id, renderItemIcon(id, 128, track.map)])));
+itemIcons(); smokeFaceReady.then(itemIcons); teacherReady.then(itemIcons);                  // drawn again once the pictures are here
 
 let level = 'high', scale = 1;                                    // level: scenery + bloom; scale: resolution
 let world = createWorld(scene, renderer, track, level);
@@ -71,12 +72,12 @@ function watchSpeed(dt) {
 }
 
 function render(pip) {
-  world.applyEnvironment(cam.s); const n = 1 - world.env.day; for (const m of models.values()) m.setNight(n);
+  world.applyEnvironment(cam.s, cam.cut); const n = 1 - world.env.day; for (const m of models.values()) m.setNight(n);
   composer.render();
   if (!pip) return;
   const r = ui.wreckCamRect(), pr = renderer.getPixelRatio(), w = Math.max(2, Math.round(r.w * pr)), h = Math.max(2, Math.round(r.h * pr));
   if (pipTarget.width !== w || pipTarget.height !== h) pipTarget.setSize(w, h);
-  world.applyEnvironment(wreckCam.s); world.sun.castShadow = false;
+  world.applyEnvironment(wreckCam.s, wreckCam.cut); world.sun.castShadow = false;
   renderer.setRenderTarget(pipTarget); renderer.clear(); renderer.render(scene, wreckCam.cam);
   renderer.setRenderTarget(null); renderer.setViewport(r.x, innerHeight - r.y - r.h, r.w, r.h); renderer.setScissor(r.x, innerHeight - r.y - r.h, r.w, r.h); renderer.setScissorTest(true);
   pipOut.renderToScreen = true; pipOut.render(renderer, null, pipTarget);
@@ -97,7 +98,7 @@ function begin(opts) {
 function useMap(id) {
   const map = mapById(id); if (map === track.map) return;
   clearRace(); view.dispose(); world.dispose(); track = createTrack(map.id); ui.setTrack(track);
-  world = createWorld(scene, renderer, track, level); view = new ItemsView(scene, track, fx); cam.track = wreckCam.track = track;
+  world = createWorld(scene, renderer, track, level); view = new ItemsView(scene, track, fx); cam.track = wreckCam.track = track; itemIcons();
 }
 const wantedMap = () => (net && !net.isHost ? lobby.map : ui.race.map);
 function showMap() { if (mode === 'menu' && mapById(wantedMap()) !== track.map) demo(); }   // behind the menus
@@ -107,7 +108,7 @@ function demo() {
   useMap(wantedMap()); const [zone, f] = track.map.demo;
   const roster = makeRoster(PAINTS.slice(0, 4).map((p, i) => ({ owner: 'x' + i, name: p.name, paint: i })));
   begin({ roster, startAt: wall() - 1, clock: wall, demo: true, difficulty: 2 }); mode = 'menu'; tvT = 0;
-  race.karts.forEach((k, i) => { const g = track.place(track.zoneAt(zone, f) - i * 7, i % 2 ? 3 : -3); Object.assign(k, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: Math.sin(g.yaw) * 25, vz: Math.cos(g.yaw) * 25 }); const p = track.project(g.x, g.z); k.s = k.prevS = p.s; k.lateral = p.lateral; k.progress = p.s + track.length; k.lap = 1; k._exitS = p.s; k.groundY = g.y; });
+  race.karts.forEach((k, i) => { const g = track.place(track.zoneAt(zone, f) - i * 7, i % 2 ? 3 : -3); Object.assign(k, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: Math.sin(g.yaw) * 25, vz: Math.cos(g.yaw) * 25 }); const p = track.project(g.x, g.z); k.cut = 0; k.s = k.prevS = p.s; k.lateral = p.lateral; k.progress = p.s + track.length; k.lap = 1; k._exitS = p.s; k.groundY = g.y; });
   audio.zone(null); audio.music('menu');
 }
 function startSolo(o) {
@@ -221,11 +222,12 @@ function onEvent(e) {
 function onWreck(e, k, me, mine, hud) {
   const by = e.by != null ? race.byId.get(e.by) : null, big = k.kind === 'jeep', ground = e.cause === 'cliff' ? VALLEY_Y : k.groundY ?? e.y;
   fx.explosion(e.x, e.y + 0.6, e.z, (big ? 1.35 : 1.05) * (e.cause === 'cliff' ? 1.6 : 1), { ground, colors: colorsOf(k), debris: 30 }); fx.shockwave(e.x, ground + 0.2, e.z, 16, '#ffd9a0');
+  const splash = e.cause === 'cliff' && world.water; if (splash) for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 1 + (i % 4) * 1.6; fx.smoke(e.x + Math.sin(a) * r, ground + 0.6 + (i % 5) * 1.4, e.z + Math.cos(a) * r, { size: 3.4, life: 1.5, color: '#eaf6fb' }); }
   if (!hud) return;
   const p = at(e.x, e.y, e.z); audio.play('explosion', mine ? {} : { ...p, dist: big || by === me ? p.dist * 0.35 : p.dist }); audio.duck(0.5, 1.2);
   cam.bump(mine ? 0.9 : clamp(1 - p.dist / 60, 0, 0.8)); if (mine) { ui.flash('wreck'); input.rumble(1, 400); }
   if (big && !wreckCam.on) wreckCam.start(k);
-  ui.feed(by ? [tag(by), { icon: 'boom' }, tag(k)] : [tag(k), e.cause === 'cliff' ? 'missed the road entirely' : 'fell apart'], big ? 'jeep' : 'wreck');
+  ui.feed(by ? [tag(by), { icon: 'boom' }, tag(k)] : [tag(k), splash ? 'went for a swim' : e.cause === 'cliff' ? 'missed the road entirely' : 'fell apart'], big ? 'jeep' : 'wreck');
   if (by && by === me && !me.finished) { const pts = big ? POINTS_JEEP_WRECK : POINTS_WRECK; ui.banner(big ? 'Payback!' : 'Wrecked', `+${pts} points. ${big ? (e.cause === 'cliff' ? 'Enjoy the view, Jeep' : 'That will not buff out') : k.name + ' is out for a bit'}`, big ? 'epic' : 'go', big ? 2800 : 1600); audio.play(big ? 'jeepWreck' : 'position'); if (big) for (let i = 0; i < 2; i++) fx.confetti(me.x, me.y + 3, me.z); }
 }
 function showResults(rows) {
@@ -255,8 +257,8 @@ function updateTags() {
   ui.setTags(tags);
 }
 function updateHud(dt) {
-  const me = race.me, j = race.jeep, p = track.sample(me.s), rel = Math.cos(me.yaw - p.yaw); wrongT = rel < -0.3 && me.speed > 4 && !me.falling && !(me.spinT > 0) ? wrongT + dt : 0;
-  const edge = track.edge(me.s, -1), toEdge = edge.at + me.lateral, warn = edge.type === 'cliff' && !me.falling && toEdge < 3 && me.grounded; if (warn && (posT -= dt) <= 0) { posT = 0.45; audio.play('warning', { gain: 0.6 }); }
+  const me = race.me, j = race.jeep, road = track.lane(me.cut), p = road.sample(me.s), rel = Math.cos(me.yaw - p.yaw); wrongT = rel < -0.3 && me.speed > 4 && !me.falling && !(me.spinT > 0) ? wrongT + dt : 0;
+  const edge = road.edge(me.s, -1), toEdge = edge.at + me.lateral, warn = edge.type === 'cliff' && !me.falling && toEdge < 3 && me.grounded; if (warn && (posT -= dt) <= 0) { posT = 0.45; audio.play('warning', { gain: 0.6 }); }
   if (shownRank && me.rank < shownRank && race.t > 4 && !me.finished) audio.play('position'); shownRank = me.rank;
   let dist = track.delta(me.s, j.s); const near = Math.abs(dist) < 45 && j.wreckT <= 0;
   const g = Math.max(0, race.t);
@@ -294,7 +296,7 @@ function frame() {
   const live = mode === 'race' && !stop;
   if (live) {
     updateHud(dt); updateTags(); ui.setWreckCam(wreckCam.on ? true : null, wreckCam.kart?.kind === 'jeep' ? 'Jeep cam' : 'Crash cam');
-    const zone = track.sample(cam.s).zone; audio.zone(track.map.sound[zone] || zone);
+    const zone = track.lane(cam.cut).sample(cam.s).zone; audio.zone(track.map.sound[zone] || zone);
     for (const k of race.karts) { if (k.wreckT > 0) continue; const own = k === me, a = own ? null : at(k.x, k.y, k.z); audio.engine(k.id, { own, kind: k.kind, speed: Math.abs(k.speed), throttle: k.local ? k.input?.throttle || 0 : 0.8, boost: k.boostT > 0, drift: !!k.drift, dist: own ? 0 : a.dist, pan: own ? 0 : a.pan }); }
   }
   render(live && wreckCam.on);
@@ -304,5 +306,5 @@ function frame() {
 applySettings(ui.settings); demo();
 const room = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 ui.show(room ? 'online' : 'title', room ? { code: room } : {});
-if (params.has('debug')) window.game = { put(k, s, lat, v = 32) { const g = track.place(s, lat); Object.assign(k, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: Math.sin(g.yaw) * v, vz: Math.cos(g.yaw) * v, vy: 0, falling: false, wreckT: 0, grounded: true, spinT: 0, groundY: g.y }); k.progress += track.delta(k.s, s); k.s = k.prevS = s; k.lateral = lat; }, get race() { return race; }, get net() { return net; }, get world() { return world; }, get track() { return track; }, ui, cam, renderer, audio, wreckCam, startSolo, fx, set quality(v) { watch.auto = false; setLevel(v); } };
+if (params.has('debug')) window.game = { put(k, s, lat, v = 32, cut = 0) { k.cut = cut; const g = track.lane(cut).place(s, lat); Object.assign(k, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, vx: Math.sin(g.yaw) * v, vz: Math.cos(g.yaw) * v, vy: 0, falling: false, wreckT: 0, grounded: true, spinT: 0, groundY: g.y }); k.progress += track.delta(k.s, s); k.s = k.prevS = s; k.lateral = lat; }, get race() { return race; }, get net() { return net; }, get world() { return world; }, get track() { return track; }, ui, cam, renderer, audio, wreckCam, startSolo, fx, set quality(v) { watch.auto = false; setLevel(v); } };
 requestAnimationFrame(frame);

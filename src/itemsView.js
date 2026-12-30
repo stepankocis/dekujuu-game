@@ -7,6 +7,9 @@ import { HORN_RADIUS, OIL_LIFE, OIL_RADIUS, PAINT_FLIGHT, PAINT_PUDDLE, SMOKE_RA
 /** The face on the smoke bomb. Any square picture with a transparent background works. Without it the bomb is just plain. */
 const smokeFace = new Image(); smokeFace.src = new URL('../assets/smoke-face.webp', import.meta.url).href;
 export const smokeFaceReady = smokeFace.decode().then(() => true, () => false);
+/** The teacher, on maps with `teacher: true`: in every second item box, on the Chrome Shell and on the Nitro bottle. Only on things that help you. */
+const teacher = new Image(); teacher.src = new URL('../assets/teacher-face.webp', import.meta.url).href;
+export const teacherReady = teacher.decode().then(() => true, () => false);
 
 const DYE = PAINTS[0].colors;
 const V = (...a) => new THREE.Vector3(...a);
@@ -87,6 +90,8 @@ const GLASS = `
     alpha = clamp(0.62 + 0.5 * fres + 0.6 * smoothstep(0.9, 0.99, dot(R, normalize(vec3(0.45, 0.8, 0.4)))), 0.0, 0.96) * (1.0 - vPop);`;
 const CORE = `
     col = vTint * (0.72 + 0.42 * max(dot(N, E), 0.0)) * 1.25; alpha = 1.0;`;
+const FACE = `
+    vec4 q = texture2D(uFace, vUv2); if (q.a < 0.4) discard; col = q.rgb * 0.95;`;
 const CHROME = `
     col = chromeEnv(R) * (0.75 + 0.4 * fres) * vTint;`;
 const GLOW = `
@@ -227,7 +232,7 @@ function blobGeometry(radius, spikes, amp, drops, seed) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   return g;
 }
-const SHARD_N = 160, SMOKE_COLORS = ['#ffffff', '#efe9f7', '#d9d0ea'];
+const NONE = new THREE.Matrix4().makeScale(0, 0, 0), SHARD_N = 160, SMOKE_COLORS = ['#ffffff', '#efe9f7', '#d9d0ea'];
 
 export class ItemsView {
   constructor(scene, track, fx) {
@@ -240,7 +245,7 @@ export class ItemsView {
   }
 
   /** The boxes belong to one track: make a new view when the map changes. */
-  dispose() { this.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); }
+  dispose() { this.teacher.dispose(); this.scene.remove(this.root); this.root.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); }); }
 
   // --- boxes
   _boxes() {
@@ -252,17 +257,20 @@ export class ItemsView {
     const plain = { transparent: true, depthWrite: false };
     this.glow = inst(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), shader(GLOW, { ...plain, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1);
     this.core = inst(coreGeometry(), shader(CORE, { transparent: true }, { BILLBOARD: 1 }), 4)     /* after the glass: it glows through */;
+    const pic = this.teacher = new THREE.Texture(teacher); pic.colorSpace = THREE.SRGBColorSpace; pic.anisotropy = 4; this.faces = false;
+    const fm = shader('' + FACE, { transparent: true }, { BILLBOARD: 1 }); fm.fragmentShader = 'uniform sampler2D uFace;\n' + fm.fragmentShader; fm.uniforms.uFace = { value: pic };
+    this.face = inst(new THREE.PlaneGeometry(1.5, 1.5), fm, 4); teacherReady.then((ok) => { if (ok) { pic.needsUpdate = true; this.faces = !!this.track.map.teacher; } });
     this.caps = inst(capsGeometry(), shader(CHROME), 0);
     this.glass = inst(new THREE.CapsuleGeometry(0.86, 0.62, 10, 28), shader(GLASS, plain), 3);
     this.boxState = Array.from({ length: n }, (_, i) => ({ taken: false, t: 9, ry: i * 0.7 }));
-    const g = this.track.itemBoxes.map((b) => this._ground(b.s, b.lateral, {}));
+    const g = this.track.itemBoxes.map((b) => this._ground(b.s, b.lateral, {}, b.cut));
     this.boxGround = g;
   }
 
   /** Surface point plus road yaw and pitch, so flat things lie on slopes and ramps. */
-  _ground(s, lateral, out) {
-    const a = this.track.place(s - 1, lateral, this._a), y0 = a.y, b = this.track.place(s + 1, lateral, this._b), pitch = -Math.atan2(b.y - y0, 2);
-    this.track.place(s, lateral, out); out.pitch = pitch; return out;
+  _ground(s, lateral, out, cut = 0) {
+    const T = this.track.lane(cut), a = T.place(s - 1, lateral, this._a), y0 = a.y, b = T.place(s + 1, lateral, this._b), pitch = -Math.atan2(b.y - y0, 2);
+    T.place(s, lateral, out); out.pitch = pitch; return out;
   }
 
   _syncBoxes(boxes, dt, now) {
@@ -282,11 +290,11 @@ export class ItemsView {
       d.position.set(b.x, b.y + Math.sin(wave) * 0.14, b.z); d.rotation.set(Math.sin(wave * 0.6) * 0.1, st.ry + now * 1.1, Math.cos(wave * 0.5) * 0.14);
       d.scale.setScalar(scale); d.updateMatrix(); this.glass.setMatrixAt(i, d.matrix);
       d.scale.setScalar(core); d.updateMatrix(); this.caps.setMatrixAt(i, d.matrix);
-      d.scale.setScalar(core * (1 + 0.05 * Math.sin(now * 5 + i))); d.updateMatrix(); this.core.setMatrixAt(i, d.matrix);
+      d.scale.setScalar(core * (1 + 0.05 * Math.sin(now * 5 + i))); const his = this.faces && i % 2; d.updateMatrix(); this.face.setMatrixAt(i, his ? d.matrix : NONE); this.core.setMatrixAt(i, his ? NONE : d.matrix);
       d.position.set(g.x, g.y + 0.06, g.z); d.rotation.set(g.pitch, g.yaw, 0); d.scale.setScalar(1.35 * (taken ? 0 : scale)); d.updateMatrix(); this.glow.setMatrixAt(i, d.matrix);
     }
     this.popAttr.needsUpdate = true;
-    for (const m of [this.glass, this.caps, this.core, this.glow]) m.instanceMatrix.needsUpdate = true;
+    for (const m of [this.glass, this.caps, this.core, this.face, this.glow]) m.instanceMatrix.needsUpdate = true;
   }
 
   // --- confetti-like shards, used for popped boxes and splashes
@@ -322,7 +330,7 @@ export class ItemsView {
       disc: new THREE.CircleGeometry(1, 32), prop: new THREE.CircleGeometry(0.44, 20).rotateX(-Math.PI / 2), ball: new THREE.SphereGeometry(0.62, 24, 16),
       neck: merge(part(new THREE.CylinderGeometry(0.2, 0.26, 0.2, 14), '#ffffff', at(0, 0.66, 0)), part(new THREE.TorusGeometry(0.2, 0.05, 6, 16, Math.PI), '#ffd9a0', at(0, 0.76, 0)), part(new THREE.TorusGeometry(0.63, 0.05, 6, 32), '#ffffff', at(0, 0, 0, Math.PI / 2))),
       light: new THREE.BoxGeometry(0.27, 0.15, 0.22), eye: new THREE.SphereGeometry(0.15, 12, 8),
-      ring: new THREE.CylinderGeometry(1, 0.94, 1, 64, 1, true).translate(0, 0.5, 0), bubble: new THREE.SphereGeometry(1, 36, 24),
+      ring: new THREE.CylinderGeometry(1, 0.94, 1, 64, 1, true).translate(0, 0.5, 0), bubble: new THREE.SphereGeometry(1, 36, 24), badge: new THREE.PlaneGeometry(1, 1),
     };
     this.mat = {
       paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.15, emissive: '#ffffff', emissiveIntensity: 0 }),
@@ -333,6 +341,7 @@ export class ItemsView {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
     this.mat.glow = new THREE.CanvasTexture(cv);
+    const badge = this.mat.badge = new THREE.MeshBasicMaterial({ map: this.teacher, transparent: true, depthWrite: false, visible: false }); teacherReady.then((ok) => { badge.visible = ok && !!this.track.map.teacher; });
     const face = new THREE.Texture(smokeFace); face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 4;
     const sticker = this.mat.sticker = new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: '#ffffff', emissiveIntensity: 0.6, roughness: 0.55, transparent: true, visible: false });
     smokeFaceReady.then((ok) => { if (ok) { face.needsUpdate = true; sticker.visible = true; } });
@@ -363,7 +372,7 @@ export class ItemsView {
     } else if (kind === 'smoke') {
       o.bomb = new THREE.Group(); g.add(o.bomb); mesh(G.smoke, M.paint, o.bomb).castShadow = true;
       mesh(G.sticker, M.sticker, o.bomb); mesh(G.sticker, M.sticker, o.bomb).rotation.y = Math.PI;    // looks both ways along the road
-    } else if (kind === 'ring') { o.waves = [0, 1, 2].map(() => { const m = mesh(G.ring, M.ring()); m.renderOrder = 5; return m; }); } else if (kind === 'bubble') { o.ball = mesh(G.bubble, M.bubble()); o.ball.renderOrder = 6; }
+    } else if (kind === 'ring') { o.waves = [0, 1, 2].map(() => { const m = mesh(G.ring, M.ring()); m.renderOrder = 5; return m; }); } else if (kind === 'bubble') { o.ball = mesh(G.bubble, M.bubble()); o.ball.renderOrder = 6; o.badges = [1, -1].map((f) => { const m = mesh(G.badge, M.badge); m.renderOrder = 7; m.rotation.y = f > 0 ? 0 : Math.PI; return m; }); }
     this.root.add(g);
     return o;
   }
@@ -386,7 +395,7 @@ export class ItemsView {
     return o;
   }
   _lay(o, e) {
-    const p = this.track.project(e.x, e.z, e.s), g = this._ground(p.s, p.lateral, {});
+    const p = this.track.lane(e.cut).project(e.x, e.z, e.s), g = this._ground(p.s, p.lateral, {}, e.cut);
     o.group.position.set(g.x, g.y + 0.05, g.z); o.group.rotation.set(g.pitch, g.yaw, 0); o.flat.rotation.y = o.turn;
   }
 
@@ -481,7 +490,7 @@ export class ItemsView {
       else { if (!o.pop && o.left > 0.3) this._burst(o.group.position.x, o.group.position.y, o.group.position.z, 12, 9); o.pop += dt / 0.22; if (!k || o.pop >= 1) { this.shields.delete(id); this._free(o); continue; } }
       const s = (1 - Math.pow(2, -10 * o.t) * Math.cos(o.t * 16)) * (1 + o.pop * 0.5) * (1 + 0.012 * Math.sin(now * 6));
       o.group.position.set(k.x, k.y + 0.95 + (k.hopY || 0), k.z); o.group.rotation.set(k.pitch || 0, k.yaw, 0);
-      o.ball.scale.set(1.75 * s, 1.62 * s, 2.45 * s);
+      o.ball.scale.set(1.75 * s, 1.62 * s, 2.45 * s); o.badges.forEach((m, i) => { m.position.set(0, -0.1, (i ? -2.42 : 2.42) * s); m.scale.setScalar(Math.max(0.001, 1.05 * s * (1 - o.pop))); });
       const ending = on && k.shieldT < 2 ? 0.45 + 0.55 * Math.abs(Math.sin(k.shieldT * 7)) : 1;       // blinks during its last two seconds
       o.ball.material.uniforms.uFade.value = (1 - o.pop) * ending;
     }
@@ -516,10 +525,10 @@ export class ItemsView {
 // ---------------------------------------------------------------- HUD icons
 const INK = '#1a1033';
 /** Crisp cartoon icon on a transparent canvas of size x size px. Unknown ids give an empty canvas. */
-export function renderItemIcon(itemId, size = 128) {
+export function renderItemIcon(itemId, size = 128, map = {}) {
   const cv = document.createElement('canvas'); cv.width = cv.height = Math.max(1, Math.round(size));
   const c = cv.getContext('2d'); c.scale(cv.width / 100, cv.width / 100); c.translate(3, 3); c.scale(0.94, 0.94); c.lineJoin = c.lineCap = 'round';
-  if (Object.hasOwn(ICONS, itemId ?? '')) ICONS[itemId](c);
+  if (Object.hasOwn(ICONS, itemId ?? '')) ICONS[itemId](c, !!map.teacher && teacher.naturalWidth > 0);
   return cv;
 }
 const lin = (c, x0, y0, x1, y1, ...cols) => { const g = c.createLinearGradient(x0, y0, x1, y1); cols.forEach((k, i) => g.addColorStop(i / (cols.length - 1), k)); return g; };
@@ -540,14 +549,14 @@ function dye(c, clip, x, y, r) {    // tie-dye spiral
   c.restore();
 }
 const ICONS = {
-  nitro(c) {
+  nitro(c, his) {
     c.save(); c.translate(50, 50); c.rotate(0.42);
     shape(c, 'M-11 26 C-22 34 -13 42 -4 50 C-3 44 -1 43 0 50 C5 44 20 38 11 26Z', lin(c, 0, 26, 0, 48, '#fff3a0', '#ffb21f', '#ff4a1f'));
     shape(c, rrect(-19, -26, 38, 54, 12), lin(c, -19, 0, 19, 0, '#1550d8', '#35b8ff', '#0f39b0'));
     shape(c, rrect(-9, -38, 18, 11, 3), lin(c, -9, 0, 9, 0, '#8d97ad', '#ffffff', '#7a849b'), 8);
     shape(c, rrect(-14, -46, 28, 9, 4), lin(c, -14, 0, 14, 0, '#c91c33', '#ff5c5c', '#a51029'), 8);
     c.fillStyle = '#ffd21f'; c.fillRect(-19, -13, 38, 28);
-    shape(c, 'M4 -12 L-11 4 L-2 4 L-5 14 L11 -2 L2 -2Z', '#fff', 5);
+    if (his) c.drawImage(teacher, -19, -18, 38, 38); else shape(c, 'M4 -12 L-11 4 L-2 4 L-5 14 L11 -2 L2 -2Z', '#fff', 5);
     shine(c, 'M-12 -17 L-12 -16 M-12 19 L-12 20', 5); c.restore();
   },
   wrench(c) {
@@ -588,11 +597,11 @@ const ICONS = {
     c.save(); c.clip(circle(48, 54, 25)); dye(c, new Path2D('M20 58 C30 50 34 66 44 58 C52 52 58 66 76 54 V90 H20Z'), 48, 66, 40); c.restore();
     shine(c, 'M31 51 Q32 41 40 36', 6);
   },
-  shield(c) {
+  shield(c, his) {
     const p = 'M50 7 C62 16 74 19 87 19 C89 52 80 78 50 94 C20 78 11 52 13 19 C26 19 38 16 50 7Z', s = shape(c, p, lin(c, 0, 8, 0, 94, '#e8f7ff', '#7fc4ff', '#2a62d8', '#16205c', '#ffcdb0', '#fff4e2', '#9a86d8'), 10);
     c.save(); c.clip(s); c.fillStyle = 'rgba(255,255,255,.8)'; c.fill(new Path2D('M62 0 L78 0 L38 100 L22 100Z')); c.fillStyle = 'rgba(255,255,255,.55)'; c.fill(new Path2D('M85 0 L90 0 L50 100 L45 100Z')); c.restore();
     c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke(new Path2D('M50 14 C61 21 71 24.500 81 25 C82 51 74 73 50 87 C26 73 18 51 19 25 C29 24.500 39 21 50 14Z'));
-    shape(c, 'M50 34 l5 9 10 -3 -3 10 9 5 -9 5 3 10 -10 -3 -5 9 -5 -9 -10 3 3 -10 -9 -5 9 -5 -3 -10 10 3Z', lin(c, 0, 34, 0, 76, '#ffe67a', '#ff9d1a'), 7); c.fillStyle = INK; c.fill(circle(50, 55, 6));
+    if (his) c.drawImage(teacher, 24, 24, 52, 52); else shape(c, 'M50 34 l5 9 10 -3 -3 10 9 5 -9 5 3 10 -10 -3 -5 9 -5 -9 -10 3 3 -10 -9 -5 9 -5 -3 -10 10 3Z', lin(c, 0, 34, 0, 76, '#ffe67a', '#ff9d1a'), 7);
   },
   horn(c) {
     c.save(); c.translate(44, 53); c.rotate(-0.3); c.scale(0.9, 0.9);

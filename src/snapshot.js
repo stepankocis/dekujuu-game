@@ -2,10 +2,10 @@
 //
 // Packet, little endian: u8 format, u8 count, f64 sender's host clock (s), then count * REC bytes.
 // Resolution: position 2.5 cm in x/z (range +-819 m, the track reaches x = 699), 1 cm in y, yaw 0.0001 rad,
-// velocities 1 cm/s, s 5 cm. Timers are rounded up so that "still active" survives.
+// velocities 1 cm/s, s 10 cm (laps up to 6.5 km). Timers are rounded up so that "still active" survives.
 import { ITEMS } from './config.js';
 
-const FORMAT = 2, HEAD = 10, REC = 46, MAX_COUNT = 32;
+const FORMAT = 3, HEAD = 10, REC = 46, MAX_COUNT = 32;
 const ITEM_IDS = Object.keys(ITEMS);
 const TAU = Math.PI * 2;
 // countdown timers and driftCharge: [field, seconds per unit], one byte each
@@ -27,7 +27,7 @@ export function packKarts(karts, now) {
   for (const k of list) {
     if (!Number.isInteger(k.id) || k.id < 0 || k.id > 255) throw new RangeError('kart id must be an integer 0..255, got ' + k.id);
     d.setUint8(o, k.id);
-    d.setUint8(o + 1, (k.grounded ? 1 : 0) | (k.drift ? 2 : 0) | (k.drift > 0 ? 4 : 0) | (q(k.driftLevel, 1, 0, 3) << 3) | (k.falling ? 32 : 0) | (k.finished ? 64 : 0));
+    d.setUint8(o + 1, (k.grounded ? 1 : 0) | (k.drift ? 2 : 0) | (k.drift > 0 ? 4 : 0) | (q(k.driftLevel, 1, 0, 3) << 3) | (k.falling ? 32 : 0) | (k.finished ? 64 : 0) | (k.cut ? 128 : 0));
     d.setInt16(o + 2, i16(k.x, 0.025), true); d.setInt16(o + 4, i16(k.y, 0.01), true); d.setInt16(o + 6, i16(k.z, 0.025), true);
     d.setInt16(o + 8, Number.isFinite(k.yaw) ? Math.round(wrapAngle(k.yaw) / Math.PI * 32767) : 0, true);
     d.setInt16(o + 10, i16(k.speed, 0.01), true);
@@ -35,7 +35,7 @@ export function packKarts(karts, now) {
     d.setInt8(o + 18, q(k.steer, 1 / 127, -127, 127));
     TIMERS.forEach(([f, unit], i) => d.setUint8(o + 19 + i, k[f] > 0 ? clamp(Math.ceil(k[f] / unit - 1e-6), 1, 255) : 0));
     d.setInt8(o + 27, q(k.lap, 1, -128, 127));
-    d.setUint16(o + 28, q(k.s, 0.05, 0, 65535), true);
+    d.setUint16(o + 28, q(k.s, 0.1, 0, 65535), true);
     d.setInt16(o + 30, i16(k.lateral, 0.01), true);
     d.setUint8(o + 32, k.armor > 0 ? clamp(Math.ceil(k.armor), 1, 255) : 0);
     d.setUint8(o + 33, ITEM_IDS.indexOf(k.item) + 1);
@@ -63,11 +63,11 @@ export function unpackKarts(data) {
   for (let i = 0, o = HEAD; i < n; i++, o += REC) {
     const f = d.getUint8(o + 1), ft = d.getFloat32(o + 41, true);
     const k = {
-      t, id: d.getUint8(o), grounded: !!(f & 1), drift: f & 2 ? (f & 4 ? 1 : -1) : 0, driftLevel: (f >> 3) & 3, falling: !!(f & 32), finished: !!(f & 64),
+      t, id: d.getUint8(o), grounded: !!(f & 1), drift: f & 2 ? (f & 4 ? 1 : -1) : 0, driftLevel: (f >> 3) & 3, falling: !!(f & 32), finished: !!(f & 64), cut: f >> 7,
       x: d.getInt16(o + 2, true) * 0.025, y: d.getInt16(o + 4, true) * 0.01, z: d.getInt16(o + 6, true) * 0.025,
       yaw: d.getInt16(o + 8, true) / 32767 * Math.PI, speed: d.getInt16(o + 10, true) * 0.01,
       vx: d.getInt16(o + 12, true) * 0.01, vy: d.getInt16(o + 14, true) * 0.01, vz: d.getInt16(o + 16, true) * 0.01,
-      steer: d.getInt8(o + 18) / 127, lap: d.getInt8(o + 27), s: d.getUint16(o + 28, true) * 0.05, lateral: d.getInt16(o + 30, true) * 0.01,
+      steer: d.getInt8(o + 18) / 127, lap: d.getInt8(o + 27), s: d.getUint16(o + 28, true) * 0.1, lateral: d.getInt16(o + 30, true) * 0.01,
       armor: d.getUint8(o + 32), item: ITEM_IDS[d.getUint8(o + 33) - 1] ?? null, points: d.getUint16(o + 34, true),
       wrecks: d.getUint8(o + 36), jeepWrecks: d.getUint8(o + 37), hopY: d.getUint8(o + 38) * 0.01,
       pitch: d.getInt8(o + 39) / 80, roll: d.getInt8(o + 40) / 80, finishTime: Number.isFinite(ft) ? ft : 0, runawayT: d.getUint8(o + 45) * RUN,
@@ -80,7 +80,7 @@ export function unpackKarts(data) {
 
 const EXTRA = 0.2, EASE = 0.12;                              // full-speed extrapolation, then coast to a stop
 const SMOOTH = 0.1;                                          // time constant for hiding a wrong guess
-const COPY = ['grounded', 'drift', 'driftLevel', 'driftCharge', 'falling', 'finished', 'item', 'points', 'wrecks', 'jeepWrecks'];
+const COPY = ['grounded', 'drift', 'driftLevel', 'driftCharge', 'falling', 'finished', 'cut', 'item', 'points', 'wrecks', 'jeepWrecks'];
 const LERP = ['speed', 'steer', 'vx', 'vy', 'vz', 'lateral', 'hopY', 'pitch', 'roll'];
 
 /** Is the jump a -> b not a movement (respawn, wreck, race restart)? */
