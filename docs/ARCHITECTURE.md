@@ -76,7 +76,8 @@ Input: `{ steer:-1..1, throttle:0..1, brake:0..1, drift:bool, use:bool, back:boo
 - Real towns: `src/world/town.js` `createTown(..., spec)`, with one spec per town (`brezany.js`, `chodov.js`; what a spec holds is at the top of `town.js`).
   `chodov-places.js` dresses the shopping centre and the school. Shared parts in `src/world/town/`: `basin.js` (a valley with walls and water), `ground.js` (heights, valley, ponds; the ground is painted on a canvas at once and the aerial photo is
   laid over it when it has loaded, so a missing photo only looks plainer), `houses.js`, `street.js` (road, pavements, fences, signs, cars), `nature.js`
-  (trees where the photo has them), `textures.js` (walls, roofs and fences share one texture array; the layer number is in `aInfo`).
+  (trees where the photo has them), `textures.js` (walls, roofs and fences share one texture array; the layer number is in `aInfo`; a second array holds relief and shine, from which `townMaterial` sets windows back and mirrors the sky; the
+  depth is off in low quality), `details.js` (balconies, gutters, porches, roof edges, near the lap only).
 - A normal of length zero shades to NaN, and bloom turns one such pixel into a black block: degenerate quads need care (`loft` in `road.js`).
 ### src/karts.js  three
 - `createKartModel(kind, paintIndex) -> { group, update(kart, dt, now, fx), setLOD?(bool), dispose() }`. Origin at ground centre. `update` animates wheels, steering, body lean, driver head, lights; reads only kart fields. Positioning the group (x,y,z,yaw) is also done by `update`, which hides it as needed when wrecked.

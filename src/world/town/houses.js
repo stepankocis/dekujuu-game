@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Geo, rgb, rng, clamp } from '../util.js';
 import { pairs } from './ground.js';
 import { L, BITS } from './textures.js';
+import { buildDetails, buildEaves } from './details.js';
 
 const PLASTER = ['#f4f1ea', '#f1ead9', '#ffffff', '#efe3c6', '#e8dcc4', '#e6e3dc', '#f0dfb4', '#e6cda6', '#dcdfda', '#d8b690', '#ecd8c6', '#e9d29c'].map((h) => rgb(h)), MODERN = PLASTER.filter((_, i) => [0, 1, 2, 5, 8].includes(i));
 const HALL = ['#c9d0d4', '#a9b8c0', '#d8d2c2', '#9fb0a4'].map((h) => rgb(h)), GREY = rgb('#b9b6ae'), BRICK = rgb('#a8604a');
@@ -33,10 +34,10 @@ export function buildHouses(land, chunks, boards, signGeo) {
   for (const [kind, h10, flat, roofs, hex] of data.buildings) {
     const p = pairs(flat).map(([x, z]) => [x / 10, z / 10]), n = p.length, cx = p.reduce((s, q) => s + q[0], 0) / n, cz = p.reduce((s, q) => s + q[1], 0) / n, far = land.scan(cx, cz, o).d, zone = spec.style[o.p.zone];
     const ys = p.map(([x, z]) => land.height(x, z)), lo = Math.min(...ys) - 0.5, top = ys.reduce((a, b) => a + b, 0) / n + h10 / 10, [look, tw, th, cols] = LOOK[kind], layer = (kind === MALL ? spec.mallWall?.(cx, cz) : null) ?? look, tile = roofColour(hex), dark = Math.max(...tile) < 0.14, wall = r.pick(dark && cols === PLASTER ? MODERN : cols), /* newer houses: dark roof, white walls */ flatTop = !roofs.length, up = flatTop ? top + 0.5 : top;
-    let face = 0, best = 1e9;                                          // the wall that looks at the street
+    const walls = [], trim = rng(Math.round(cx * 7 + cz * 13)), clear = (x, z, m) => { const q = land.scan(x, z, o); return q.d > q.p.hw + m; }; let face = 0, best = 1e9;                                          // the wall that looks at the street
     chunks.add(cx, cz, layer, (g) => {
       for (let i = 0; i < n; i++) {
-        const a = p[i], b = p[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.3) continue; const f = Math.max(1, Math.round(h10 / 10 / (th / 2))) / 2, u = Math.max(1, Math.round(len / (tw / 4))) / 4, v0 = -(top - h10 / 10 - lo) / th, bay = len < 1.8 ? 0.06 : u, off = Math.floor(r() * 4) / 4;
+        const a = p[i], b = p[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.3) continue; const f = Math.max(1, Math.round(h10 / 10 / (th / 2))) / 2, u = Math.max(1, Math.round(len / (tw / 4))) / 4, v0 = -(top - h10 / 10 - lo) / th, bay = len < 1.8 ? 0.06 : u, off = Math.floor(r() * 4) / 4; walls.push({ a, b, len, off, bays: bay });
         if (hole && kind === MALL) { // in short pieces, so that the road can go through
           const m = Math.max(1, Math.round(len / 1.2)), P = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], V = (y) => Math.max(0, (y - top + h10 / 10) / th); let from = 0, base = null;
           const wallTo = (t) => { if (t > from) { const [c, d, y0] = [P(from), P(t), base ?? lo]; g.quad([d[0], y0, d[1]], [c[0], y0, c[1]], [c[0], up, c[1]], [d[0], up, d[1]], wall, [off + bay * from, V(y0), off + bay * t, f + 0.04]); } from = t; };
@@ -55,11 +56,13 @@ export function buildHouses(land, chunks, boards, signGeo) {
         g.quad(P(-E, e, ye), P(E, e, ye), P(R, 0, ridge), P(-R, 0, ridge), tile, [0, 0, E / 1.6, sl]); g.quad(P(E, -e, ye), P(-E, -e, ye), P(-R, 0, ridge), P(R, 0, ridge), tile, [0, 0, E / 1.6, sl]);
         if (run) for (const s of [-1, 1]) { const A = P(s * E, s * e, ye), B = P(s * E, -s * e, ye), T = P(s * R, 0, ridge); const q = g.quad(A, B, T, T, tile, [0, 0, e / 1.6, sl]); g.u[(q + 2) * 2] = g.u[(q + 3) * 2] = e / 3.2; }
       });
+      if (kind !== SHED) buildEaves(chunks, { P, E, e, l, w, ye, ridge, top, height: h10 / 10, run, yaw: -a1 / 1000, r: trim, far });
       const sun = ca >= 0 ? 1 : -1; // solar panels on the side that looks south
       if (ri === 0 && kind < 2 && l > 3.4 && w > 2.6 && Math.abs(ca) > 0.5 && r() < 0.3) chunks.add(cx, cz, L.plain, (g) => { const n = Math.min(5, Math.floor((l * 1.3 - 0.6) / 1.1)), Q = (u, t) => P(u, sun * e * (1 - t), ye + (ridge - ye) * t + 0.07); for (let i = 0; i < n; i++) for (const t of [0.26, 0.54]) { const u = (i - n / 2) * 1.1; g.quad(Q(sun < 0 ? u + 1.03 : u, t), Q(sun < 0 ? u : u + 1.03, t), Q(sun < 0 ? u : u + 1.03, t + 0.26), Q(sun < 0 ? u + 1.03 : u, t + 0.26), PANEL); } });
       if (!run) chunks.add(cx, cz, kind === SHED || r() < 0.75 ? L.plain : L.planks, (g) => { const c = wall; for (const s of [-1, 1]) { const A = P(s * l, s * w, y0 - 0.1), B = P(s * l, -s * w, y0 - 0.1), T = P(s * l, 0, ridge - 0.06), q = g.quad(A, B, T, T, c, [0, 0, w / 2, rise / 4]); g.u[(q + 2) * 2] = g.u[(q + 3) * 2] = w / 4; } });
       if (ri === 0 && kind !== SHED && r() < 0.8) { const q = P(l * r.range(-0.5, 0.5), w * 0.3, 0); chunks.add(cx, cz, L.plain, (g) => { g.box(q[0], top + rise * 0.5, q[2], a1 / -1000, 0.75, rise * 0.5 + 1.1, 0.75, BRICK); g.box(q[0], top + rise + 1.1, q[2], a1 / -1000, 0.95, 0.14, 0.95, GREY); }); }
     });
+    buildDetails({ chunks, land, kind, p, walls, top, up, height: h10 / 10, flatTop, far, face, th, wall, clear });
     // front door, garage door or shop window
     const a = p[face], b = p[(face + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len, nx = uz, nz = -ux, foot = land.height((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     const put = (geo, m, w, y0, h, uv, out, c) => { const mx = a[0] + ux * m + nx * out, mz = a[1] + uz * m + nz * out; geo.quad([mx + ux * w / 2, y0, mz + uz * w / 2], [mx - ux * w / 2, y0, mz - uz * w / 2], [mx - ux * w / 2, y0 + h, mz - uz * w / 2], [mx + ux * w / 2, y0 + h, mz + uz * w / 2], c, uv); };

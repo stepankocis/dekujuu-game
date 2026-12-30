@@ -148,7 +148,9 @@ export function townMaterial(tex) {
         shade *= 1. - .5*smoothstep(.1, .45, over - g)*k;                                    // the wall above throws its shadow in
       }
     }
-    vec4 f = textureGrad(uTown, at, gx, gy); diffuseColor.rgb = mix(diffuseColor.rgb*f.rgb, f.rgb, f.a);
+    vec4 f = textureGrad(uTown, at, gx, gy);
+    if (up && (lay < 1.5 || lay > 9.5 && lay < 10.5)) { vec2 c = floor(at.xy*vec2(4., 2.)); float w = h21(c*1.31 + 5.), glass = textureGrad(uRelief, at, gx, gy).r; f.rgb = mix(f.rgb, w < .5 ? vec3(.035,.05,.06) : f.rgb*mix(vec3(1.1,1.,.86), vec3(.86,.95,1.05), fract(w*7.)), glass); }   // no two homes alike
+    diffuseColor.rgb = mix(diffuseColor.rgb*f.rgb, f.rgb, f.a);
     if (up && lay != 8.) { float big = vn(vWp.xz*.11 + vWp.y*.07)*.6 + vn(vec2(vWp.x + vWp.z, vWp.y*.35)*.9)*.4; diffuseColor.rgb *= .9 + .17*big; }
     if (up && DEEP) {
       if (lay != 7.) diffuseColor.rgb *= mix(vec3(.72,.70,.66), vec3(1.), smoothstep(-.02, .16, vTown.y));      // splashed by rain near the ground
