@@ -25,7 +25,7 @@ export function createTown(scene, renderer, track, quality, spec) {
   const root = new THREE.Group(), own = []; scene.add(root);
   const small = renderer.capabilities.maxTextureSize < 4096 || matchMedia('(pointer: coarse)').matches; // phones get a coarser painted map
   const envr = createEnvironment(scene, renderer, track, { top: new THREE.Color('#6ea6d2'), hor: new THREE.Color('#cbdbe0'), fog: new THREE.Color('#c2d0d2'), near: 130, far: 1250 }), land = new Land(track, spec), detail = detailTexture(), atlas = signAtlas(), decals = decalAtlas(), boards = signs(spec.data.streets.map((s) => s[0]).filter((s, i, a) => a.indexOf(s) === i), spec.words);
-  const mask = new Mask(land), chunks = new Chunks(), signGeo = new Geo(), glow = new Geo(), tt = townTexture(), town = townMaterial(tt); own.push(detail, atlas.tex, decals.tex, boards.tex, tt, town);
+  const mask = new Mask(land), chunks = new Chunks(), signGeo = new Geo(), glow = new Geo(), tt = townTexture(small ? 512 : 1024), town = townMaterial(tt); own.push(detail, atlas.tex, decals.tex, boards.tex, tt, town);
   own.push(buildLand(land, detail, root, small)); buildHouses(land, chunks, boards, signGeo);
   const street = buildStreet(land, root, chunks, detail, atlas, decals, boards, signGeo, glow, mask); own.push(street);
   const extra = spec.extras({ track, land, chunks, street, boards, signGeo, glow, atlas, decals, detail, root, own, mask, town }) || {}; if (extra.dispose) own.push(extra);
@@ -34,7 +34,7 @@ export function createTown(scene, renderer, track, quality, spec) {
   put(signGeo, litMaterial({ map: boards.tex })); put(glow, new THREE.MeshBasicMaterial({ map: atlas.tex, vertexColors: true })); root.updateMatrixWorld(true);
 
   let q = null;
-  function setQuality(v) { if (v === q) return; q = v; envr.setShadows(v !== 'low'); nature.setDensity(v === 'low' ? 0.55 : 1); scene.traverse((o) => { if (o.material && !Array.isArray(o.material)) o.material.needsUpdate = true; }); }
+  function setQuality(v) { if (v === q) return; q = v; envr.setShadows(v !== 'low'); nature.setDensity(v === 'low' ? 0.55 : 1); town.setFine(v !== 'low'); scene.traverse((o) => { if (o.material && !Array.isArray(o.material)) o.material.needsUpdate = true; }); }
   setQuality(quality);
   return {
     env: envr.env, sun: envr.sun, terra: land, water: !!spec.basin,
